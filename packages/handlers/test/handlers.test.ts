@@ -47,13 +47,14 @@ const URL_BASE = "https://app.test/api/seclai";
 
 const handlers = () => createSeclaiHandlers({ apiKey: "secret-key", agentId: AGENT });
 
-function statusError(statusCode: number, responseText = "") {
+function statusError(statusCode: number, responseText = "", headers?: Headers) {
   return new SeclaiAPIStatusError({
     message: `Request failed with status ${statusCode}`,
     statusCode,
     method: "POST",
     url: "https://api.test",
     responseText,
+    headers,
   });
 }
 
@@ -76,7 +77,7 @@ describe("createSeclaiHandlers", () => {
     handlers();
     expect(constructed.mock.calls[0]![0]).toMatchObject({
       apiKey: "secret-key",
-      apiVersion: "2026-10-28",
+      apiVersion: "2026-11-19",
     });
   });
 
@@ -949,6 +950,20 @@ describe("run callbacks", () => {
     ]);
   });
 
+  it("reports a run cancelled on Seclai as cancelled, with the streamed text", async () => {
+    const { res, outcomes } = await runRecording(() =>
+      eventsOf(
+        { event: "init", data: { run_id: RUN } },
+        { event: "stream_token", data: { token: "so far" } },
+        { event: "done", data: { status: "cancelled", output: "not the answer" } },
+      ),
+    );
+    expect(eventNames(await res.text())).toEqual(["init", "stream_token", "done"]);
+    expect(outcomes).toEqual([
+      { runId: RUN, status: "cancelled", reason: "run-cancelled", output: "so far", attachments: [], error: null },
+    ]);
+  });
+
   it("reports an error event once, even when the stream then ends", async () => {
     const { res, outcomes } = await runRecording(() =>
       eventsOf(
@@ -1025,7 +1040,7 @@ describe("run callbacks", () => {
 
     expect(signal.aborted).toBe(true);
     expect(outcomes).toEqual([
-      { runId: RUN, status: "cancelled", output: "partial", attachments: [], error: null },
+      { runId: RUN, status: "cancelled", reason: "stopped", output: "partial", attachments: [], error: null },
     ]);
   });
 
@@ -1045,7 +1060,7 @@ describe("run callbacks", () => {
     await reader.cancel();
 
     expect(outcomes).toEqual([
-      { runId: RUN, status: "cancelled", output: "partial", attachments: [], error: null },
+      { runId: RUN, status: "cancelled", reason: "stopped", output: "partial", attachments: [], error: null },
     ]);
   });
 
@@ -1085,7 +1100,7 @@ describe("run callbacks", () => {
     await cancel;
     expect(order).toEqual(["onEvent par", "cancel resolved"]);
     expect(outcomes).toEqual([
-      { runId: RUN, status: "cancelled", output: "par", attachments: [], error: null },
+      { runId: RUN, status: "cancelled", reason: "stopped", output: "par", attachments: [], error: null },
     ]);
   });
 
@@ -1111,7 +1126,7 @@ describe("run callbacks", () => {
 
     // onRunEnd ran after onEvent had resolved.
     expect(outcomes).toEqual([
-      [{ runId: RUN, status: "cancelled", output: "", attachments: [], error: null }, true],
+      [{ runId: RUN, status: "cancelled", reason: "stopped", output: "", attachments: [], error: null }, true],
     ]);
   });
 
@@ -1135,7 +1150,7 @@ describe("run callbacks", () => {
     expect(abort).toHaveBeenCalled();
     expect(onEvent).not.toHaveBeenCalled();
     expect(outcomes).toEqual([
-      { runId: RUN, status: "cancelled", output: "", attachments: [], error: null },
+      { runId: RUN, status: "cancelled", reason: "stopped", output: "", attachments: [], error: null },
     ]);
   });
 
@@ -1188,7 +1203,7 @@ describe("run callbacks", () => {
     const { rest, outcomes } = await abortMidway(untilAborted());
     expect(rest).toBe("");
     expect(outcomes).toEqual([
-      { runId: RUN, status: "cancelled", output: "", attachments: [], error: null },
+      { runId: RUN, status: "cancelled", reason: "stopped", output: "", attachments: [], error: null },
     ]);
   });
 
@@ -1455,7 +1470,24 @@ describe("run callbacks", () => {
 
       expect(client.runStreamingAgent.mock.calls[0]![2].signal.aborted).toBe(true);
       expect(res.status).toBe(502);
-      expect(outcomes).toEqual([{ runId: null, status: "cancelled", output: "", attachments: [], error: null }]);
+      expect(outcomes).toEqual([{ runId: null, status: "cancelled", reason: "stopped", output: "", attachments: [], error: null }]);
+    });
+
+    it("reports an API refusal that arrives after the browser left as failed, not cancelled", async () => {
+      const browser = new AbortController();
+      leaveWhileConnecting(browser, statusError(401));
+      const outcomes: RunOutcome[] = [];
+      const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+
+      const res = await createSeclaiHandlers({ apiKey: "k", agentId: AGENT, onRunEnd: (o) => void outcomes.push(o), logger }).run(
+        runRequest({ input: "hi" }, { signal: browser.signal }),
+      );
+
+      expect(res.status).toBe(502);
+      expect(outcomes).toEqual([
+        { runId: null, status: "failed", output: "", attachments: [], error: expect.stringMatching(/credentials/) },
+      ]);
+      expect(logger.error).toHaveBeenCalledWith("run rejected", expect.objectContaining({ upstream_status: 401 }));
     });
 
     it("cancels the run before it's sent when the browser left while authorizeRun ran", async () => {
@@ -1466,10 +1498,12 @@ describe("run callbacks", () => {
         yield { event: "init", data: { run_id: RUN } };
       });
       const outcomes: RunOutcome[] = [];
+      const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
       await createSeclaiHandlers({
         apiKey: "k",
         agentId: AGENT,
+        logger,
         // The browser leaves while the app is still deciding, before the
         // handler starts listening for it to leave.
         authorizeRun: () => void browser.abort(),
@@ -1477,7 +1511,11 @@ describe("run callbacks", () => {
       }).run(runRequest({ input: "hi" }, { signal: browser.signal }));
 
       expect(client.runStreamingAgent.mock.calls[0]![2].signal.aborted).toBe(true);
-      expect(outcomes).toEqual([{ runId: null, status: "cancelled", output: "", attachments: [], error: null }]);
+      expect(outcomes).toEqual([{ runId: null, status: "cancelled", reason: "not-sent", output: "", attachments: [], error: null }]);
+      // Nothing reached Seclai, so the log doesn't say the run continues there.
+      const messages = logger.info.mock.calls.map((call) => call[0]);
+      expect(messages).toContain("browser left before the run was sent");
+      expect(messages).not.toContain("browser disconnected; the run continues on Seclai");
     });
 
     it("with keepReadingAfterDisconnect, reports the refusal as failed even if the browser left", async () => {
@@ -1821,6 +1859,127 @@ describe("download", () => {
     expect(res.headers.get("content-type")).toBe("image/png");
     expect(res.headers.get("content-disposition")).toBe('inline; filename="a.png"');
     expect(res.headers.get("content-length")).toBe("5");
+  });
+
+  describe("byte ranges", () => {
+    const rangeRequest = (headers: Record<string, string>) =>
+      new Request(downloadUrl({ runId: RUN, attachmentId: "abc" }), { headers });
+    const rangeOpts = () => {
+      const opts = client.downloadAgentRunAttachment.mock.calls[0]![2];
+      return { rangeStart: opts.rangeStart, rangeEnd: opts.rangeEnd, rangeSuffix: opts.rangeSuffix };
+    };
+
+    it.each([
+      ["bytes=0-99", { rangeStart: 0, rangeEnd: 99 }],
+      ["bytes=100-", { rangeStart: 100 }],
+      ["bytes=-500", { rangeSuffix: 500 }],
+      ["Bytes=5-5", { rangeStart: 5, rangeEnd: 5 }],
+    ])("forwards %s", async (range, expected) => {
+      upstream("video/mp4");
+      await handlers().download(rangeRequest({ range }));
+      expect(rangeOpts()).toEqual({ rangeStart: undefined, rangeEnd: undefined, rangeSuffix: undefined, ...expected });
+    });
+
+    it.each([
+      ["several ranges", { range: "bytes=0-1,5-9" }],
+      ["another unit", { range: "items=0-1" }],
+      ["no numbers", { range: "bytes=-" }],
+      ["an end before the start", { range: "bytes=9-5" }],
+      ["a zero suffix", { range: "bytes=-0" }],
+      ["a value over the safe-integer limit", { range: "bytes=0-99999999999999999999" }],
+      ["If-Range", { range: "bytes=0-99", "if-range": '"etag"' }],
+    ])("ignores %s and asks for the whole file", async (_, headers) => {
+      upstream("video/mp4");
+      await handlers().download(rangeRequest(headers));
+      expect(rangeOpts()).toEqual({ rangeStart: undefined, rangeEnd: undefined, rangeSuffix: undefined });
+    });
+
+    it("relays a partial response with its range headers", async () => {
+      client.downloadAgentRunAttachment.mockResolvedValue(
+        new Response("byt", {
+          status: 206,
+          headers: {
+            "content-type": "video/mp4",
+            "content-range": "bytes 0-2/5",
+            "accept-ranges": "bytes",
+            "content-length": "3",
+          },
+        }),
+      );
+      const res = await handlers().download(rangeRequest({ range: "bytes=0-2" }));
+      expect(res.status).toBe(206);
+      expect(await res.text()).toBe("byt");
+      expect(res.headers.get("content-range")).toBe("bytes 0-2/5");
+      expect(res.headers.get("accept-ranges")).toBe("bytes");
+      expect(res.headers.get("content-length")).toBe("3");
+    });
+
+    it("passes on accept-ranges for a whole file, so media can seek", async () => {
+      upstream("video/mp4", { "accept-ranges": "bytes" });
+      const res = await handlers().download(rangeRequest({}));
+      expect(res.status).toBe(200);
+      expect(res.headers.get("accept-ranges")).toBe("bytes");
+      expect(res.headers.has("content-range")).toBe(false);
+    });
+
+    it("answers a range past the end with a 416 and the file's size", async () => {
+      client.downloadAgentRunAttachment.mockRejectedValue(
+        statusError(416, "", new Headers({ "content-range": "bytes */1234" })),
+      );
+      const res = await handlers().download(rangeRequest({ range: "bytes=5000-" }));
+      expect(res.status).toBe(416);
+      expect(res.headers.get("content-range")).toBe("bytes */1234");
+      expect(await res.json()).toMatchObject({ status: 416 });
+    });
+
+    it("logs the forwarded range", async () => {
+      upstream("video/mp4");
+      const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+      await createSeclaiHandlers({ apiKey: "k", agentId: AGENT, logger }).download(
+        rangeRequest({ range: "bytes=0-99" }),
+      );
+      expect(logger.info).toHaveBeenCalledWith(
+        "download served",
+        expect.objectContaining({ range: "bytes=0-99" }),
+      );
+    });
+
+    it("logs a download the browser abandoned as cancelled, not as an error", async () => {
+      const controller = new AbortController();
+      client.downloadAgentRunAttachment.mockImplementation(async () => {
+        controller.abort();
+        throw new DOMException("This operation was aborted", "AbortError");
+      });
+      const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+      await createSeclaiHandlers({ apiKey: "k", agentId: AGENT, logger }).download(
+        new Request(downloadUrl({ runId: RUN, attachmentId: "abc" }), {
+          headers: { range: "bytes=0-" },
+          signal: controller.signal,
+        }),
+      );
+      expect(logger.error).not.toHaveBeenCalled();
+      expect(logger.info).toHaveBeenCalledWith(
+        "download cancelled",
+        expect.objectContaining({ run_id: RUN, range: "bytes=0-" }),
+      );
+    });
+
+    it("still logs an API error that arrives after the browser left as a failure", async () => {
+      const controller = new AbortController();
+      client.downloadAgentRunAttachment.mockImplementation(async () => {
+        controller.abort();
+        throw statusError(401);
+      });
+      const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+      await createSeclaiHandlers({ apiKey: "k", agentId: AGENT, logger }).download(
+        new Request(downloadUrl({ runId: RUN, attachmentId: "abc" }), { signal: controller.signal }),
+      );
+      expect(logger.error).toHaveBeenCalledWith(
+        "download failed",
+        expect.objectContaining({ upstream_status: 401 }),
+      );
+      expect(logger.info).not.toHaveBeenCalledWith("download cancelled", expect.anything());
+    });
   });
 
   it("drops the length of a body fetch has already decompressed", async () => {
@@ -2879,6 +3038,20 @@ describe("logger", () => {
     expect(find("run done")![2]).toMatchObject({ tokens: 0, output_chars: 11 });
   });
 
+  it("does not warn about tokens when a run cancelled on Seclai streamed none", async () => {
+    const { logger, summary, find } = recorder();
+    client.runStreamingAgent.mockReturnValue(
+      eventsOf(
+        { event: "init", data: { run_id: RUN } },
+        { event: "done", data: { run_id: RUN, status: "cancelled" } },
+      ),
+    );
+    await (await withLogger(logger).run(runRequest({ input: "hi" }))).text();
+
+    expect(summary().slice(-1)).toEqual(["info run done"]);
+    expect(find("run done")![2]).toMatchObject({ status: "cancelled", tokens: 0 });
+  });
+
   it("warns about a failed run, with the last attempt's error", async () => {
     const { logger, summary, find } = recorder();
     client.runStreamingAgent.mockReturnValue(
@@ -3270,7 +3443,7 @@ describe("logger", () => {
 
     expect(summary()).toEqual([
       "info run starting",
-      "info browser disconnected; the run continues on Seclai",
+      "info browser left while the run was connecting",
     ]);
   });
 

@@ -154,7 +154,9 @@ export function AgentRunForm({ basePath, agentId, inputLabel = "Input", onFinish
         </p>
       )}
 
-      {run.status === "cancelled" && <p className="seclai-notice">Stopped.</p>}
+      {run.status === "cancelled" && (
+        <p className="seclai-notice">{run.reason === "run-cancelled" ? "The run was cancelled." : "Stopped."}</p>
+      )}
 
       {(run.text || run.attachments.length > 0) && (
         <div className="seclai-output" aria-live="polite" aria-busy={run.status === "running"}>

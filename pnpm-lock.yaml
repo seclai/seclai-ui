@@ -21,8 +21,8 @@ importers:
   packages/handlers:
     dependencies:
       '@seclai/sdk':
-        specifier: ^1.8.0
-        version: 1.8.0
+        specifier: ^1.11.0
+        version: 1.11.0
     devDependencies:
       tsup:
         specifier: ^8.5.0
@@ -1188,8 +1188,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@seclai/sdk@1.8.0':
-    resolution: {integrity: sha512-HG4L/d308E8v9Yfpq6lZN+DCKrFOtH0HLaCSvKxP8zR+7b6sIFko+0KmUmrVgTVG76mdM+PxV9Jv8Qon5QNOFA==}
+  '@seclai/sdk@1.11.0':
+    resolution: {integrity: sha512-+wcv8vjti92XHy/D7aMcj5I2Fe8YS8CWFEuPmWsSU5vqPD8h9wl0tas414wvQHYEH7LAuNqTSBwYYfF87ZTyGw==}
 
   '@shikijs/core@4.6.0':
     resolution: {integrity: sha512-bfd4OKgvoyXYiYmMRuleA656P4V7M/Du9lcTl38Ngm6KszMj7bq4J1IGZwSYR4c95Tv5UQALtYNWUwaI9UT3xw==}
@@ -4239,7 +4239,7 @@ snapshots:
   '@rollup/rollup-win32-x64-msvc@4.67.4':
     optional: true
 
-  '@seclai/sdk@1.8.0': {}
+  '@seclai/sdk@1.11.0': {}
 
   '@shikijs/core@4.6.0':
     dependencies:

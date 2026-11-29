@@ -102,6 +102,7 @@ Each `AgentChatTurn` is one exchange, a message and its reply, as plain JSON:
   attachments?: { id, name, mime, bytes }[];
   runId?: string | null;
   status: "completed" | "failed" | "cancelled";
+  reason?: "not-sent" | "stopped" | "run-cancelled"; // why a cancelled run ended
   error?: string | null;
 }
 ```
@@ -132,13 +133,13 @@ const { status, text, steps, attachments, error, startedAt, start, cancel, reset
 await start({ input: "Hello", uploadIds: ["..."], sessionId: "..." });
 ```
 
-- `status` is `idle`, `running`, `completed`, `failed` or `cancelled`.
+- `status` is `idle`, `running`, `completed`, `failed` or `cancelled`. A `cancelled` run has a `reason`: `stopped` when this page stopped reading it; `run-cancelled` when it was cancelled on Seclai and is over. The form and chat show "Stopped." or "The run was cancelled." accordingly.
 - `text` holds streamed tokens while running, then the run's final output.
 - `attachments` have a `url` that goes through your download handler.
 - `startedAt` is when `start` began, from `Date.now()`. It's kept after the run ends and is `null` before the first run and after `reset`.
 - `start` resolves with the final state and doesn't reject. Failures appear in `status` and `error`. A run stopped by `cancel()` or `reset()` resolves as `cancelled`.
-- `cancel` stops streaming, but the run carries on at Seclai.
-- `reset` returns to `idle` and clears `text`, `steps`, `attachments`, `error`, `runId` and `startedAt`. During a run it stops streaming as `cancel` does, so the run also carries on at Seclai.
+- `cancel` stops streaming, but a run that has reached Seclai carries on there.
+- `reset` returns to `idle` and clears `text`, `steps`, `attachments`, `error`, `runId` and `startedAt`. During a run it stops streaming as `cancel` does.
 - `onEvent` is called with each event from the run stream, `{ event, data }`, in order, as the hook updates its state. Events from a stopped run aren't passed on. The latest callback is always used, so an inline function is fine. If it throws, the error goes to `console.error` and the run carries on.
 
 Options also take `basePath` and `agentId`, as the components do.
@@ -285,7 +286,7 @@ The stylesheet adds these variables for media: `--seclai-media-aspect-ratio` (a 
 
 ### Audio, video and PDFs
 
-- **Seeking doesn't work yet, and Safari may not play video.** The previews stream through the `download` handler, and the Seclai API doesn't answer HTTP `Range` requests for run attachments yet, nor can `@seclai/sdk` send them ([seclai/seclai-javascript#21](https://github.com/seclai/seclai-javascript/issues/21)). So audio and video play from the start but can't skip ahead, and Safari, which wants `206 Partial Content` for video, may refuse to play it at all. The download link still works. The handler will forward `Range` once both land.
+- **Seeking needs `Range`.** The previews stream through the `download` handler, which forwards HTTP `Range` requests from the first `@seclai/handlers` release after 0.0.21, so audio and video can skip ahead and Safari, which wants `206 Partial Content` for video, can play it. If you serve files through a route of your own instead, it must forward `Range` and pass on `206`, `Content-Range` and `Accept-Ranges`, or media plays only from the start and Safari may refuse video. The download link works either way.
 - **Your Content Security Policy** must let the page load media and objects from the handler's URL: if you set `media-src` or `object-src` (or `default-src`), they need `'self'`, or wherever you mount the handler. `object-src 'none'`, a common recommendation, stops PDFs from showing, as do `frame-ancestors 'none'` and `X-Frame-Options: DENY` on the handler's responses (`SAMEORIGIN` is fine). The handler's own `sandbox` policy on the files it serves doesn't stop `<audio>` and `<video>` from playing them: a response's policy only applies when it's opened as a page.
 
 ### Saving files

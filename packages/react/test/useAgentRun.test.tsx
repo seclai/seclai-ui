@@ -154,6 +154,23 @@ describe("useAgentRun", () => {
     expect(result.current.text).toBe("");
   });
 
+  it("reports a run cancelled on Seclai as cancelled, keeping the streamed text", async () => {
+    stubFetch(() =>
+      sseResponse(
+        sse("stream_token", { token: "so far" }),
+        sse("done", { run_id: RUN, status: "cancelled", output: "not the answer" }),
+      ),
+    );
+    const { result } = renderHook(() => useAgentRun());
+    await act(() => result.current.start({ input: "hi" }));
+
+    expect(result.current.status).toBe("cancelled");
+    expect(result.current.reason).toBe("run-cancelled");
+    expect(result.current.runId).toBe(RUN);
+    expect(result.current.error).toBeNull();
+    expect(result.current.text).toBe("so far");
+  });
+
   it.each([
     ["error", { run_id: RUN, error: "boom" }, "boom"],
     ["timeout", { run_id: RUN }, "may still finish"],
@@ -219,6 +236,7 @@ describe("useAgentRun", () => {
     });
 
     expect(result.current.status).toBe("cancelled");
+    expect(result.current.reason).toBe("stopped");
     expect(result.current.text).toBe("partial");
     expect(result.current.error).toBeNull();
   });

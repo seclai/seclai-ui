@@ -1,5 +1,6 @@
 import {
   Seclai,
+  SeclaiAPIStatusError,
   SeclaiApiVersion,
   type AcceptedAttachmentSlot,
   type AgentAttachmentRefsApiResponse,
@@ -26,7 +27,7 @@ export const MIN_API_VERSION = SeclaiApiVersion.V2026_10_16;
  * A dated constant, not `SeclaiApiVersion.Latest`, which moves with SDK upgrades
  * and could change response shapes underneath a deployed app.
  */
-export const DEFAULT_API_VERSION = SeclaiApiVersion.V2026_10_28;
+export const DEFAULT_API_VERSION = SeclaiApiVersion.V2026_11_19;
 
 /**
  * The SDK's default is 60s, which would kill ordinary runs. The API ends its own
@@ -89,6 +90,34 @@ async function readLimitedForm(req: Request, limit: number): Promise<FormData | 
     if (exceeded) return "too-large";
     throw err;
   }
+}
+
+/** The byte range a `download` forwards, as `downloadAgentRunAttachment` takes it. */
+type ByteRange = { rangeStart: number; rangeEnd?: number } | { rangeSuffix: number };
+
+const SINGLE_BYTE_RANGE = /^bytes=(\d*)-(\d*)$/i;
+
+/**
+ * The one byte range a `Range` header asks for, or `undefined` to serve the
+ * whole file: RFC 9110 lets a server ignore a range it doesn't take. Multiple
+ * ranges, other units, and anything the SDK would refuse are ignored, as is
+ * any `Range` sent with `If-Range`, whose validator the handler can't check.
+ */
+function requestedRange(req: Request): ByteRange | undefined {
+  const header = req.headers.get("range");
+  if (!header || req.headers.has("if-range")) return undefined;
+  const match = SINGLE_BYTE_RANGE.exec(header.trim());
+  if (!match) return undefined;
+  const [, first = "", last = ""] = match;
+  const start = first ? Number(first) : undefined;
+  const end = last ? Number(last) : undefined;
+  if (start !== undefined && !Number.isSafeInteger(start)) return undefined;
+  if (end !== undefined && !Number.isSafeInteger(end)) return undefined;
+  if (start === undefined) {
+    return end !== undefined && end >= 1 ? { rangeSuffix: end } : undefined;
+  }
+  if (end === undefined) return { rangeStart: start };
+  return end >= start ? { rangeStart: start, rangeEnd: end } : undefined;
 }
 
 /** An upload request's query parameters. See {@link UploadParams}. */
@@ -181,14 +210,15 @@ export interface SeclaiHandlersOptions<Ctx = undefined> {
    * it streams, or it fails before its first event (the API can't be reached,
    * or `runTimeoutMs` runs out), and awaited before the error response is
    * returned. The status is `cancelled` instead if the browser left while the
-   * stream was connecting. A throw there is only logged. Not called when
+   * stream was connecting and the API hadn't refused the run, unless
+   * `keepReadingAfterDisconnect` is on. A throw there is only logged. Not called when
    * `authorizeRun`, `context` or the body check refuses the run.
    */
   onRunEnd?: RunEndCallback<Ctx>;
   /**
    * What happens to a run when the browser disconnects: closes the tab, moves
-   * to another page, or aborts the request. The run itself always carries on at
-   * Seclai and uses credits.
+   * to another page, or aborts the request. A run that was already sent may
+   * carry on at Seclai and use credits.
    *
    * - `false` (default): the handler stops reading it. `onRunEnd` reports
    *   `cancelled` with what had streamed so far.
@@ -781,6 +811,8 @@ export function createSeclaiHandlers<Ctx>(
             disconnected: () => !keepReading && (req.signal?.aborted ?? false),
           });
 
+        // A fetch whose signal has already aborted fails without sending.
+        const sent = !upstream.signal.aborted;
         const events = client.runStreamingAgent(
           agentId,
           {
@@ -820,17 +852,21 @@ export function createSeclaiHandlers<Ctx>(
           // The browser left before or while the stream was connecting, which
           // aborted it. Checked on the upstream, not the request: with
           // `keepReadingAfterDisconnect` it isn't aborted, so whatever the API
-          // answered is the real outcome.
-          const browserLeft = upstream.signal.aborted;
+          // answered is the real outcome. An answer the API did give, such as
+          // a 401, is that outcome either way.
+          const browserLeft = upstream.signal.aborted && !(err instanceof SeclaiAPIStatusError);
           // Awaited, so whatever it stores is in place when the browser sees
           // the error. It never throws.
           await reportRefusedRun(
             { onRunEnd, log },
             { body, request: req, context: runContext as Ctx },
-            browserLeft ? { cancelled: true } : { error: error.error },
+            browserLeft ? { cancelled: sent ? "stopped" : "not-sent" } : { error: error.error },
           );
-          if (browserLeft) log?.disconnected();
-          else log?.rejected(err, error.status);
+          if (browserLeft) {
+            // Before the stream opened, the run may never have reached Seclai.
+            const line = sent ? "browser left while the run was connecting" : "browser left before the run was sent";
+            logger?.info(line, { session_id: body.sessionId });
+          } else log?.rejected(err, error.status);
           return json(error, error.status);
         }
       },
@@ -871,9 +907,12 @@ export function createSeclaiHandlers<Ctx>(
           if (allowed !== true) return refused("download", jsonError(404, "Not found."), ids);
         }
 
+        const range = requestedRange(req);
+        const rangeField = range ? { range: req.headers.get("range") } : {};
         try {
           const upstream = await client.downloadAgentRunAttachment(runId, attachmentId, {
             ...(name ? { downloadName: name } : {}),
+            ...range,
             signal: req.signal,
           });
 
@@ -890,6 +929,12 @@ export function createSeclaiHandlers<Ctx>(
           if (length && !upstream.headers.has("content-encoding")) {
             headers.set("content-length", length);
           }
+          // A 206 says which bytes it holds, and `accept-ranges` tells a media
+          // element it can seek, which Safari needs to play video.
+          for (const header of ["content-range", "accept-ranges"]) {
+            const value = upstream.headers.get(header);
+            if (value) headers.set(header, value);
+          }
           // These bytes are served from the deployer's origin, and an SVG opened
           // directly could run script there. `sandbox` stops that, but it also
           // breaks Chrome's PDF viewer, so PDFs are left out.
@@ -900,15 +945,30 @@ export function createSeclaiHandlers<Ctx>(
           logger?.info("download served", {
             run_id: runId,
             attachment_id: attachmentId,
+            ...rangeField,
             status: upstream.status,
             content_type: contentType,
           });
           return new Response(upstream.body, { status: upstream.status, headers });
         } catch (err) {
           const res = toErrorResponse(err);
+          // The browser left, for example a media element seeking, before the
+          // API answered: nobody gets this response, so it isn't an error. An
+          // answer the API did give, such as a 401, is still logged as one.
+          if (req.signal?.aborted && !(err instanceof SeclaiAPIStatusError)) {
+            logger?.info("download cancelled", { run_id: runId, attachment_id: attachmentId, ...rangeField });
+            return res;
+          }
+          // A range past the end: `content-range` carries the file's size, so
+          // the browser can ask again.
+          if (err instanceof SeclaiAPIStatusError && err.statusCode === 416) {
+            const contentRange = err.headers.get("content-range");
+            if (contentRange) res.headers.set("content-range", contentRange);
+          }
           logger?.error("download failed", {
             run_id: runId,
             attachment_id: attachmentId,
+            ...rangeField,
             status: res.status,
             ...errorLogFields(err),
           });
