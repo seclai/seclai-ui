@@ -61,26 +61,39 @@ name is a major-version question.
 
 ## 3. Measure the round before fixing it
 
-Signals that the rounds are churning instead of converging:
+Signals that the rounds are churning instead of converging. Count only findings
+that change implementation, or prose already corrected once: a first correction
+to prose is not churn.
 
 - the finding count stays flat or rises across three rounds;
 - a fix needed another fix, and both changed behaviour;
-- the response diff approaches the size of the change under review;
-- more than half the findings land on the previous round's fixes (on a full-diff
-  review; a delta review lands there by construction);
-- the same sentence is found false in two rounds. This one alone is enough: cut
-  the sentence to what holds without exceptions, or delete it, and freeze it.
-  Later findings on it are answered on the thread, not with another edit.
+- the response diff approaches the size of the change under review, counting
+  implementation lines, not reworded prose;
+- more than half the findings land on the previous round's fixes, on a full-diff
+  review. A delta review lands there by construction, so there ask instead
+  whether the round returns as many findings as the round that produced the code
+  it reviews, twice in a row;
+- the same sentence is found false in two rounds, or two rounds pull it in
+  opposite directions. Delete it rather than reword it, unless it is the one
+  place a decision of this PR is recorded; then cut it to that decision.
 
-**Two firing, or the fix-needs-a-fix one alone: stop fixing finding by finding.**
-Name the signal, name the requirement or design that is unclear, propose the way
-out (often: make the failure mode loud, so latent cases become visible false
-alarms; or split the adjacent work), and let the user decide.
+**Two firing: stop fixing finding by finding; the review does not stop.** Churn
+means a requirement or the design is unclear. The ways out are to make it clear
+and to split out the adjacent or larger work, often both. Say which signal fired,
+name the requirement nobody stated or the design that does not hold, propose the
+way out, and let the user decide. Never stop, skip or freeze review because
+rounds keep finding things.
 
-**The default way out is to freeze the mechanism.** When a fix to a mechanism (a
-helper's timeout, fallback, retry or error rules) needs a fix, and both changed
-behaviour, propose that this PR stop changing it: later findings on it go to one
-issue, and a fix that created a regression is reverted rather than fixed forward.
+**A fix that needed a fix, where both changed behaviour, is enough on its own:** the design is usually the
+defect. Write a design note before any further fix or split: the invariant; the sites that
+make the same decision, found by name and by the shape of the mistake, and how
+many there are; and two or three genuinely different designs (one owner, a
+different data shape, deleting the mechanism), each with pros, cons and size, and
+the one recommended. Before the user chooses, give each design to its own cold
+subagent with the note minus the recommendation, and ask it to break that design:
+the input where it gives the wrong result, and its real size.
+Doing the chosen design in this PR is a legitimate outcome when it is small or
+central to the PR.
 
 After the first round, review only the delta since the last reviewed commit, not
 `HEAD~1..HEAD` counted by hand.
