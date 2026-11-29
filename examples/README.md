@@ -32,4 +32,6 @@ Then open the URL Vite prints. Run `pnpm build` at the root again after changing
 - **`vite.config.ts`** answers `/api/*` with `server.ts` while you develop, reloading it when it changes, and reads `SECLAI_*` from `.env` for it. Those variables never reach the browser.
 - **`src/App.tsx`** is the page.
 
+`test/` runs each example's `server.ts` against a fake Seclai API, as part of the root `pnpm test`. It checks the servers, not the pages: try a page in the browser, against real agents, after changing it.
+
 To copy an example out of this repo, replace each `workspace:*` in its `package.json` with the published version.
