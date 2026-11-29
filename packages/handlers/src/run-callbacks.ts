@@ -36,8 +36,9 @@ export interface RunOutcome {
   /** From `init` or `done`. `null` if the stream ended before either. */
   runId: string | null;
   /**
-   * `cancelled` means the browser went away before the run ended. The run
-   * itself may still finish on Seclai.
+   * `cancelled` means the browser went away before the run ended, and the run
+   * itself may still finish on Seclai; or, from API version `2026-11-08`, that
+   * the run was cancelled on Seclai (its `done` has status `cancelled`).
    */
   status: RunOutcomeStatus;
   /** The run's output when it completed, otherwise the text streamed so far. */
@@ -195,6 +196,12 @@ export function createRunObserver<Ctx>(
         const attachments = toAttachments(run.attachments);
         // A failed run's `output` can hold text that failed validation, so
         // the streamed text is kept instead.
+        // From API version 2026-11-08, a run cancelled on Seclai ends with
+        // `cancelled` (it was `failed` before).
+        if (run.status === "cancelled") {
+          terminal = outcome({ status: "cancelled", output: text, attachments, error: null });
+          return;
+        }
         terminal =
           run.status === "failed"
             ? outcome({

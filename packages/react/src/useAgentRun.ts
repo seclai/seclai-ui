@@ -138,6 +138,11 @@ function applyEvent(
       const attachments = toAttachments(run.attachments, runId, endpoints);
       // Check status first: a failed run's `output` can hold raw text that failed
       // validation, so it isn't shown as the result.
+      // From API version 2026-11-08, a run cancelled on Seclai ends with
+      // `cancelled`. Its `output` isn't the result either.
+      if (run.status === "cancelled") {
+        return { ...state, status: "cancelled", runId: runId ?? null, attachments };
+      }
       if (run.status === "failed") {
         return {
           ...state,

@@ -176,7 +176,7 @@ export function startRunLog(log: SeclaiLogger, start: RunLogStart): RunLog {
             return;
           }
           log.info("run done", fields);
-          if (tokens === 0) log.warn(ZERO_TOKENS_MESSAGE, ctx());
+          if (tokens === 0 && payload.status !== "cancelled") log.warn(ZERO_TOKENS_MESSAGE, ctx());
           return;
         }
 
