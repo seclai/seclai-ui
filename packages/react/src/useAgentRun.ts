@@ -16,7 +16,7 @@ export interface AgentRunState {
    * Set when `status` is `cancelled`:
    *
    * - `stopped`: this page stopped reading the run (`cancel`, `reset`, a new
-   *   `start`, or unmounting). The run may still finish on Seclai.
+   *   `start`, or unmounting).
    * - `run-cancelled`: the run was cancelled on Seclai and is over.
    */
   reason?: "stopped" | "run-cancelled";

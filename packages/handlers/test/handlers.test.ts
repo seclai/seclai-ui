@@ -1940,6 +1940,23 @@ describe("download", () => {
         expect.objectContaining({ run_id: RUN, range: "bytes=0-" }),
       );
     });
+
+    it("still logs an API error that arrives after the browser left as a failure", async () => {
+      const controller = new AbortController();
+      client.downloadAgentRunAttachment.mockImplementation(async () => {
+        controller.abort();
+        throw statusError(401);
+      });
+      const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+      await createSeclaiHandlers({ apiKey: "k", agentId: AGENT, logger }).download(
+        new Request(downloadUrl({ runId: RUN, attachmentId: "abc" }), { signal: controller.signal }),
+      );
+      expect(logger.error).toHaveBeenCalledWith(
+        "download failed",
+        expect.objectContaining({ upstream_status: 401 }),
+      );
+      expect(logger.info).not.toHaveBeenCalledWith("download cancelled", expect.anything());
+    });
   });
 
   it("drops the length of a body fetch has already decompressed", async () => {

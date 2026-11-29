@@ -260,7 +260,7 @@ const seclai = createSeclaiHandlers({
 |---|---|
 | `runId` | From `init` or `done`. `null` if the stream ended before either |
 | `status` | `completed`, `failed` or `cancelled` |
-| `reason` | Set when `status` is `cancelled`: `stopped` when the browser left, and the run may still finish on Seclai, even when `runId` is `null`; `run-cancelled` when the run was cancelled on Seclai and is over |
+| `reason` | Set when `status` is `cancelled`: `stopped` when the browser left, so the handler stopped reading; `run-cancelled` when the run was cancelled on Seclai and is over |
 | `output` | The run's output when it completed. Otherwise the text streamed in `stream_token` events so far |
 | `attachments` | Files from `done`, as `{ id, name, mime }`. Fetch them with `download` |
 | `error` | Why the run failed, or `null` |
@@ -347,7 +347,7 @@ run done { run_id: '3f2b8c1e-…', session_id: 'chat-42', status: 'completed', a
 
 | Level | Lines |
 |---|---|
-| `info` | `run starting`, `stream open` (`ms` to the first event), `run started` (the `run_id` from `init`), `step` for each `step_progress` (once while the same step and message repeat), `first token`, `streaming` (every 5 seconds while tokens arrive), `run done`, `browser disconnected; the run continues on Seclai` (or, with `keepReadingAfterDisconnect`, `browser left; reading the rest of the run in the background`, and the run's end when it comes), `upload received`, `uploaded`, `download served`, `download cancelled` (the browser left before the file started arriving), and `run refused`, `upload refused` or `download refused` (with the `status`) when an [access-control hook](#access-control), `maxBytes` or `checkContentType` turns a request away |
+| `info` | `run starting`, `stream open` (`ms` to the first event), `run started` (the `run_id` from `init`), `step` for each `step_progress` (once while the same step and message repeat), `first token`, `streaming` (every 5 seconds while tokens arrive), `run done`, `browser disconnected; the run continues on Seclai` (or, with `keepReadingAfterDisconnect`, `browser left; reading the rest of the run in the background`, and the run's end when it comes), `upload received`, `uploaded`, `download served`, `download cancelled` (the browser left before the API answered), and `run refused`, `upload refused` or `download refused` (with the `status`) when an [access-control hook](#access-control), `maxBytes` or `checkContentType` turns a request away |
 | `warn` | `run failed` (a `done` with status `failed`), `stream ended without a result`, and a warning when a completed run streamed no tokens |
 | `error` | `run rejected` (the API refused the run up front, with `status`, `upstream_status` and the API's `error`), `stream error` (with the real `cause` when the connection failed), `run timed out`, `run failed: a callback threw`, `upload failed`, `download failed`, callback errors from `onEvent` and `onRunEnd`, and errors from the access-control hooks, `context` and `onUpload` |
 | `debug` | Every event, each token (its length, not its text) and each keepalive |

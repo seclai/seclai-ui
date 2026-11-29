@@ -945,9 +945,10 @@ export function createSeclaiHandlers<Ctx>(
           return new Response(upstream.body, { status: upstream.status, headers });
         } catch (err) {
           const res = toErrorResponse(err);
-          // The browser left, for example a media element seeking: nobody gets
-          // this response, so it isn't an error.
-          if (req.signal?.aborted) {
+          // The browser left, for example a media element seeking, before the
+          // API answered: nobody gets this response, so it isn't an error. An
+          // answer the API did give, such as a 401, is still logged as one.
+          if (req.signal?.aborted && !(err instanceof SeclaiAPIStatusError)) {
             logger?.info("download cancelled", { run_id: runId, attachment_id: attachmentId, ...rangeField });
             return res;
           }

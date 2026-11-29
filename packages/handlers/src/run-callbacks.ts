@@ -39,8 +39,7 @@ export interface RunOutcome {
   /**
    * Set when `status` is `cancelled`:
    *
-   * - `stopped`: the browser left, so the handler stopped reading. The run may
-   *   still finish on Seclai, even when `runId` is `null`.
+   * - `stopped`: the browser left, so the handler stopped reading.
    * - `run-cancelled`: the run was cancelled on Seclai and is over. Its `done`
    *   has status `cancelled`, from API version `2026-11-08`.
    */
