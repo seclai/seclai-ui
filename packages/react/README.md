@@ -138,8 +138,8 @@ await start({ input: "Hello", uploadIds: ["..."], sessionId: "..." });
 - `attachments` have a `url` that goes through your download handler.
 - `startedAt` is when `start` began, from `Date.now()`. It's kept after the run ends and is `null` before the first run and after `reset`.
 - `start` resolves with the final state and doesn't reject. Failures appear in `status` and `error`. A run stopped by `cancel()` or `reset()` resolves as `cancelled`.
-- `cancel` stops streaming, but the run carries on at Seclai.
-- `reset` returns to `idle` and clears `text`, `steps`, `attachments`, `error`, `runId` and `startedAt`. During a run it stops streaming as `cancel` does, so the run also carries on at Seclai.
+- `cancel` stops streaming, but a run that has reached Seclai carries on there.
+- `reset` returns to `idle` and clears `text`, `steps`, `attachments`, `error`, `runId` and `startedAt`. During a run it stops streaming as `cancel` does.
 - `onEvent` is called with each event from the run stream, `{ event, data }`, in order, as the hook updates its state. Events from a stopped run aren't passed on. The latest callback is always used, so an inline function is fine. If it throws, the error goes to `console.error` and the run carries on.
 
 Options also take `basePath` and `agentId`, as the components do.

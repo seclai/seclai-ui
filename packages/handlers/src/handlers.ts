@@ -216,8 +216,8 @@ export interface SeclaiHandlersOptions<Ctx = undefined> {
   onRunEnd?: RunEndCallback<Ctx>;
   /**
    * What happens to a run when the browser disconnects: closes the tab, moves
-   * to another page, or aborts the request. The run itself always carries on at
-   * Seclai and uses credits.
+   * to another page, or aborts the request. A run that was already sent carries
+   * on at Seclai and uses credits.
    *
    * - `false` (default): the handler stops reading it. `onRunEnd` reports
    *   `cancelled` with what had streamed so far.
@@ -810,6 +810,8 @@ export function createSeclaiHandlers<Ctx>(
             disconnected: () => !keepReading && (req.signal?.aborted ?? false),
           });
 
+        // A fetch whose signal has already aborted fails without sending.
+        const sent = !upstream.signal.aborted;
         const events = client.runStreamingAgent(
           agentId,
           {
@@ -858,7 +860,9 @@ export function createSeclaiHandlers<Ctx>(
             { body, request: req, context: runContext as Ctx },
             browserLeft ? { cancelled: true } : { error: error.error },
           );
-          if (browserLeft) log?.disconnected();
+          if (browserLeft && !sent) {
+            logger?.info("browser left before the run was sent", { session_id: body.sessionId });
+          } else if (browserLeft) log?.disconnected();
           else log?.rejected(err, error.status);
           return json(error, error.status);
         }

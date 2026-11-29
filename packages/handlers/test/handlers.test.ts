@@ -1481,10 +1481,12 @@ describe("run callbacks", () => {
         yield { event: "init", data: { run_id: RUN } };
       });
       const outcomes: RunOutcome[] = [];
+      const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
       await createSeclaiHandlers({
         apiKey: "k",
         agentId: AGENT,
+        logger,
         // The browser leaves while the app is still deciding, before the
         // handler starts listening for it to leave.
         authorizeRun: () => void browser.abort(),
@@ -1493,6 +1495,10 @@ describe("run callbacks", () => {
 
       expect(client.runStreamingAgent.mock.calls[0]![2].signal.aborted).toBe(true);
       expect(outcomes).toEqual([{ runId: null, status: "cancelled", reason: "stopped", output: "", attachments: [], error: null }]);
+      // Nothing reached Seclai, so the log doesn't say the run continues there.
+      const messages = logger.info.mock.calls.map((call) => call[0]);
+      expect(messages).toContain("browser left before the run was sent");
+      expect(messages).not.toContain("browser disconnected; the run continues on Seclai");
     });
 
     it("with keepReadingAfterDisconnect, reports the refusal as failed even if the browser left", async () => {
