@@ -18,8 +18,10 @@ you are a subagent: the agent that reports to the user runs it on the whole diff
 reports, including what subagents wrote. Do not report completion while a subagent
 you started is still running.
 
-Delegate it, scoped to the diff being reported. Hand each subagent this file but not your
-reasoning: not inheriting your belief is the point. Run four prompts in parallel:
+Delegate it, scoped to the diff being reported. Hand each subagent this file and
+the decisions already made on this diff (the design chosen, the user's answers,
+sentences deleted or cut, push-backs), but not your reasoning: not inheriting your
+belief is the point. Run four prompts in parallel:
 
 - **Falsify** each claim your report, replies, CHANGELOG and docs are about to
   make. Hand over the claim and the artifact that settles it: the code, the
@@ -45,7 +47,11 @@ reasoning: not inheriting your belief is the point. Run four prompts in parallel
 
 Prose of every kind (CHANGELOG, README, docstrings, help text) says what a caller
 can rely on, not how the code gets there. Each clause is a claim the next review
-checks.
+checks, so:
+
+- **Don't state another system's outcome as fact.** Say what this code observes:
+  "`runId` is `null`", not "nothing was billed".
+- **In a README, docstring, comment or help text, name no unreleased version.**
 
 **Passing is reporting what came back, including nothing.** Triage its findings with
 the `seclai-review-triage` skill next to this file, the same as a reviewer's. A fix
@@ -75,8 +81,8 @@ For the agent writing findings, not the author triaging them.
   result. If it cannot be stated that way, it is an opinion; say so.
 - **Contract means false, not incomplete.** A sentence that leaves something out is
   an opinion, unless the omission makes what it says false.
-- **Read the PR description and the earlier threads before reporting on code they
-  cover.** Do not report a finding that reverses a decision recorded there; quote
-  the decision and argue it, if you must.
+- **Read the PR description, the earlier threads and the decisions you were handed
+  before reporting on code they cover.** Do not report a finding that reverses a
+  decision recorded there; quote the decision and argue it, if you must.
 - **Terminate on severity, not emptiness.** "No finding that changes behaviour or
   the published surface" is decidable, and it is the stopping point.

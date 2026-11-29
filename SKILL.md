@@ -50,9 +50,9 @@ fix: take the diagnosis, replace the repair, say both.
 
 | It touches | Then |
 |---|---|
-| **Published surface**: a public name or signature, what goes on the wire, what a response deserializes into, a default or version constant, an exported type, a CHANGELOG heading or **Breaking:** label | **Decide, don't patch.** Compare with the last tag; ask the user when the fix trades one consumer outcome for another |
+| **Published surface**: a public name or signature, what goes on the wire, what a response deserializes into, a default or version constant, an exported type, a log line or other string the docs list, a CHANGELOG heading or **Breaking:** label | **Decide, don't patch.** Compare with the last tag; ask the user when the fix trades one consumer outcome for another |
 | **Internal code** in this PR | Fix if proven or contract; otherwise nothing |
-| **Trivial**: an internal comment, a test name, helper dedupe, a log line | One pass (delete, or the smallest true change) or nothing. Never a second pass |
+| **Trivial**: an internal comment, a test name, helper dedupe, a log line the docs don't list | One pass (delete, or the smallest true change) or nothing. Never a second pass |
 
 **Unreleased public surface can still change freely; released surface cannot.**
 An opinion on a public name added in this PR is a decision to make now, with the
@@ -94,6 +94,10 @@ subagent with the note minus the recommendation, and ask it to break that design
 the input where it gives the wrong result, and its real size.
 Doing the chosen design in this PR is a legitimate outcome when it is small or
 central to the PR.
+
+**Once a round has no finding that changes behaviour, your edits are the next
+round's input.** From then on a finding in §2's Trivial row gets nothing or a
+deletion, never a rewording. Such a round is the stop condition (§7).
 
 After the first round, review only the delta since the last reviewed commit, not
 `HEAD~1..HEAD` counted by hand.
