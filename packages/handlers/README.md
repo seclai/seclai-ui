@@ -41,6 +41,59 @@ export const ALL: APIRoute = ({ request }) => seclai.handle(request);
 
 `handle` picks the handler from the last segment of the URL path and returns a 404 for anything else. To mount routes one by one instead, use `seclai.run`, `seclai.upload` and the rest directly.
 
+### Other frameworks and runtimes
+
+`handle` is a plain `(request: Request) => Promise<Response>`, so anything that speaks the Web `Request` and `Response` APIs can mount it:
+
+```ts
+// Hono
+app.all("/api/seclai/*", (c) => seclai.handle(c.req.raw));
+
+// React Router (framework mode): app/routes/api.seclai.$action.ts
+export const loader = ({ request }: Route.LoaderArgs) => seclai.handle(request);
+export const action = loader;
+
+// Cloudflare Workers: create the handlers inside `fetch`, where `env` is.
+export default {
+  fetch: (request: Request, env: Env) =>
+    createSeclaiHandlers({ apiKey: env.SECLAI_API_KEY, agentId: env.SECLAI_AGENT_ID }).handle(request),
+};
+
+// Bun, Deno, and Node through a fetch adapter such as srvx
+Bun.serve({ fetch: seclai.handle });
+Deno.serve(seclai.handle);
+serve({ fetch: seclai.handle }); // import { serve } from "srvx"
+```
+
+The last three serve nothing but the handlers. In an app, send `/api/seclai/*` to `seclai.handle` and everything else to the rest of your server.
+
+### Serving several agents
+
+One `createSeclaiHandlers` serves one agent. For a page that uses several, `@seclai/react`'s `agentId` prop sends requests to `/api/seclai/<agentId>/<action>`, and your route picks the handlers for that agent:
+
+```ts
+import { createSeclaiHandlers, deny, type SeclaiHandlers } from "@seclai/handlers";
+
+// The API key reaches every agent on the account, so serve only the ones you list.
+const agentIds = new Set([process.env.SECLAI_AGENT_ID_CHAT!, process.env.SECLAI_AGENT_ID_SUMMARY!]);
+const byAgent = new Map<string, SeclaiHandlers>();
+
+export async function handleSeclai(request: Request): Promise<Response> {
+  // /api/seclai/<agentId>/<action>
+  const agentId = new URL(request.url).pathname.replace(/\/+$/, "").split("/").at(-2) ?? "";
+  if (!agentIds.has(agentId)) return deny(404, "Not found.");
+
+  let seclai = byAgent.get(agentId);
+  if (!seclai) {
+    seclai = createSeclaiHandlers({ apiKey: process.env.SECLAI_API_KEY!, agentId });
+    byAgent.set(agentId, seclai);
+  }
+  return seclai.handle(request);
+}
+```
+
+`handle` reads only the last segment, so it can't tell agents apart by itself. Keeping one instance per agent lets each reuse its [attachment references](#attachment-references-on-the-server).
+
 `@seclai/react` expects these routes under its base path, which defaults to `/api/seclai`:
 
 | Route | Handler | Request | Response |
