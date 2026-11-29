@@ -1,0 +1,28 @@
+/* The page's own colours, so the dark theme has something to sit on. */
+body {
+  margin: 0;
+  font-family: system-ui, sans-serif;
+  color: light-dark(#1a1a1a, #ededed);
+  background: light-dark(#ffffff, #161616);
+}
+
+/* Dark: declare the colour scheme, and the stylesheet's defaults switch to their dark versions. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+/* Brand: your colours, in light and dark, plus radius and font. */
+:root[data-theme="brand"] {
+  color-scheme: light dark;
+  --seclai-accent: light-dark(#0f766e, #5eead4);
+  --seclai-accent-hover: light-dark(#115e59, #99f6e4);
+  --seclai-on-accent: light-dark(#ffffff, #042f2e);
+  --seclai-radius: 2px;
+  --seclai-font: Georgia, "Times New Roman", serif;
+  --seclai-code-surface: light-dark(#f0fdfa, #042f2e);
+}
+
+/* A public class, styled on top of the stylesheet. */
+:root[data-theme="brand"] .seclai-turn-user {
+  border-inline-start: 3px solid var(--seclai-accent);
+}
