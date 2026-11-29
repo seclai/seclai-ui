@@ -102,7 +102,7 @@ Each `AgentChatTurn` is one exchange, a message and its reply, as plain JSON:
   attachments?: { id, name, mime, bytes }[];
   runId?: string | null;
   status: "completed" | "failed" | "cancelled";
-  reason?: "stopped" | "run-cancelled"; // why a cancelled run ended
+  reason?: "not-sent" | "stopped" | "run-cancelled"; // why a cancelled run ended
   error?: string | null;
 }
 ```

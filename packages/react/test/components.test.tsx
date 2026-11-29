@@ -820,6 +820,14 @@ describe("AgentChat saved sessions", () => {
     expect(screen.queryByText("Stopped.")).toBeNull();
   });
 
+  it("restores a turn saved from onRunEnd with reason not-sent, as stopped", () => {
+    stubApi({});
+    render(
+      <AgentChat initialTurns={[{ input: "go", output: "", runId: null, status: "cancelled", reason: "not-sent" }]} />,
+    );
+    expect(screen.getByText("Stopped.")).toBeTruthy();
+  });
+
   it("rebuilds attachment URLs against the current basePath and agentId", () => {
     stubApi({});
     render(<AgentChat basePath="/x" agentId="a1" initialTurns={saved} />);

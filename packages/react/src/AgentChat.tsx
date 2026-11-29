@@ -110,8 +110,12 @@ export interface AgentChatTurn {
   attachments?: AgentChatAttachment[];
   runId?: string | null;
   status: "completed" | "failed" | "cancelled";
-  /** Why a `cancelled` run ended. See `AgentRunState.reason`. */
-  reason?: "stopped" | "run-cancelled";
+  /**
+   * Why a `cancelled` run ended. See `AgentRunState.reason`. `not-sent` comes
+   * only from a turn saved from the `onRunEnd` of `@seclai/handlers`: the run
+   * was never sent. It shows as "Stopped.".
+   */
+  reason?: "not-sent" | "stopped" | "run-cancelled";
   error?: string | null;
 }
 
