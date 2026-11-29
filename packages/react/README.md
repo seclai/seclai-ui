@@ -20,6 +20,8 @@ Jest's default CommonJS mode doesn't transform packages in `node_modules`, so te
 
 ## Usage
 
+Runnable examples: [`basic`](https://github.com/seclai/seclai-ui/tree/main/examples/basic) and [`multi-agent`](https://github.com/seclai/seclai-ui/tree/main/examples/multi-agent).
+
 ```tsx
 import { SeclaiAgent } from "@seclai/react";
 import "@seclai/react/styles.css"; // optional
@@ -50,7 +52,7 @@ export function App() {
 | `AgentRunForm` prop | Default | |
 |---|---|---|
 | `inputLabel` | `"Input"` | The text box's label |
-| `onFinish` | | `(result: AgentRunState) => void`, with the run's final state once it completes, fails or is cancelled. Not called when the form refuses the input or an upload fails, since no run starts then |
+| `onFinish` | | `(result: AgentRunState) => void`, with the final state of each run the form starts, once it completes, fails or is cancelled |
 
 | `AgentChat` prop | Default | |
 |---|---|---|
@@ -59,6 +61,8 @@ export function App() {
 | `sessionId`, `initialTurns`, `onTurnComplete` | | See [Saved sessions](#saved-sessions) |
 
 ### Files in `AgentChat`
+
+Runnable example: [`chat-files`](https://github.com/seclai/seclai-ui/tree/main/examples/chat-files).
 
 When the agent accepts attachments, `AgentChat` shows an **Attach** button. Files can also be dropped on the composer or pasted into the message box. Each file uploads as soon as it's added and shows as a chip, with a thumbnail for images, and its upload id goes with the next message. Send stays disabled while a file is uploading. The files a user sent show in their turn. Agents that take no files get the text-only chat, with no attach button.
 
@@ -84,6 +88,8 @@ To tell files apart, add named buttons with tags, then use the tags in `onBefore
 | `onBeforeSend` | `({ input, files }) => string \| void`, where `files` are `{ uploadId, name, contentType, tag? }`. Return a string to send it in place of the typed text |
 
 ### Saved sessions
+
+Runnable example: [`saved-chat`](https://github.com/seclai/seclai-ui/tree/main/examples/saved-chat).
 
 By default `AgentChat` makes up a session id on the first message and keeps the transcript in memory, so a reload starts over. To let users go back to a conversation, give it the session id and the turns you saved, and save each new turn as it finishes:
 
@@ -190,6 +196,8 @@ For just the clock, `useElapsed(startedAt, running)` returns whole seconds since
 
 ### Building your own UI
 
+Runnable example: [`custom-ui`](https://github.com/seclai/seclai-ui/tree/main/examples/custom-ui).
+
 To upload files and run the agent from your own UI, use the helpers the components are built on:
 
 - **`createEndpoints({ basePath, agentId })`** returns the handler URLs (`AgentEndpoints`): `attachmentReferences`, `upload`, `run`, and `download(runId, attachmentId, name?)`. Pass it the same options as `useAgentRun`.
@@ -246,14 +254,18 @@ The type isn't checked at run time: it's whatever the server sends. Without one,
 
 Fixed in `AgentRunForm` and `AgentChat`:
 
-- **The text they show** is English and has no props, for example the buttons ("Run", "Send", "Stop", and "Attach" unless you pass `attachButtons`) and the status notes ("Stopped.", "Starting the run…").
+- **Their other text** is English and has no props, for example the buttons ("Run", "Send", "Stop") and the status notes ("Stopped.", "Starting the run…").
 - **The markup**: there's no `className` prop, and no way to replace how a turn or the composer renders.
 
 For any of these, build your own UI on `useAgentRun` and the components the form and chat are made of, `RunProgress`, `MarkdownContent` and `MediaGallery`. See [Building your own UI](#building-your-own-ui).
 
 ## Styling
 
-The components are unstyled apart from the optional stylesheet, which uses Seclai's colours by default. To theme it, set its CSS variables on `:root` or any ancestor. The defaults are declared with `:where()`, which has no specificity, so any value you set wins.
+Runnable example: [`theming`](https://github.com/seclai/seclai-ui/tree/main/examples/theming). From left to right: the default light and dark looks, and a brand theme.
+
+<img src="https://raw.githubusercontent.com/seclai/seclai-ui/main/examples/theming/screenshots/light.png" alt="The theming example, light theme" width="32%"> <img src="https://raw.githubusercontent.com/seclai/seclai-ui/main/examples/theming/screenshots/dark.png" alt="The theming example, dark theme" width="32%"> <img src="https://raw.githubusercontent.com/seclai/seclai-ui/main/examples/theming/screenshots/brand.png" alt="The theming example, brand theme" width="32%">
+
+The components are unstyled apart from the optional stylesheet, which uses Seclai's colours by default. To theme it, set its CSS variables on `:root` or any ancestor. The defaults on `:root` are declared with `:where()`, which has no specificity, so a value you set on `:root` or an ancestor replaces them.
 
 ```css
 :root {
@@ -267,8 +279,8 @@ The components are unstyled apart from the optional stylesheet, which uses Secla
 
 | Variable | Default | |
 |---|---|---|
-| `--seclai-font` | `inherit` | The components' font |
-| `--seclai-text` | `inherit` | Text colour |
+| `--seclai-font` | `inherit` | The font in `AgentRunForm`, `AgentChat` and the image viewer. Other components, such as a `MarkdownContent` of your own, use your page's font |
+| `--seclai-text` | `inherit` | Text colour in `AgentRunForm`, `AgentChat` and `.seclai-button`s |
 | `--seclai-muted` | Text colour at 70% | Secondary text, such as placeholders and file sizes |
 | `--seclai-border` | Text colour at 15% | Borders of cards, chips and tables |
 | `--seclai-field-border` | Text colour at 50% | Borders of text boxes, file inputs and buttons |
@@ -281,7 +293,7 @@ The components are unstyled apart from the optional stylesheet, which uses Secla
 | `--seclai-error` | `#b42318`, dark `#fda29b` | Error text and borders |
 | `--seclai-error-surface` | `--seclai-error` at 10% | Background behind errors |
 | `--seclai-radius` | `8px` | Corner radius |
-| `--seclai-gap` | `16px` | Space between parts; smaller gaps are fractions of it |
+| `--seclai-gap` | `16px` | Space between parts |
 | `--seclai-control-height` | `40px` | Minimum height of buttons and text boxes |
 | `--seclai-code-font` | `ui-monospace` and fallbacks | Code in Markdown |
 | `--seclai-code-surface` | `--seclai-surface-hover` | Background of code in Markdown |
@@ -291,7 +303,9 @@ The components are unstyled apart from the optional stylesheet, which uses Secla
 | `--seclai-media-max-width` | `480px` | See [Media](#media) |
 | `--seclai-media-pdf-aspect-ratio` | `3 / 4` | See [Media](#media) |
 
-"Text colour at 70%" is the text colour mixed with transparent, with `color-mix()`, so these follow your page's own text colour.
+"Text colour at 70%" is the text colour mixed with transparent, with `color-mix()`, so these follow the text colour where they're used.
+
+Two classes set variables of their own, over yours: `.seclai-agent` sets `--seclai-control-height: 44px` when the primary pointer is coarse, as on a phone, and `.seclai-viewer` sets `--seclai-text`, `--seclai-muted`, `--seclai-border`, `--seclai-field-border`, `--seclai-surface-hover` and `--seclai-focus`, since the image viewer is dark in both colour schemes. To change those, set them on the same class in CSS loaded after the stylesheet.
 
 ### Light and dark
 
@@ -319,7 +333,7 @@ These classes are public, for your own styles, with or without the stylesheet:
 | `.seclai-turns` | `AgentChat`'s transcript, a `ul` |
 | `.seclai-turn` | Each turn in it, with `.seclai-turn-user` or `.seclai-turn-assistant` |
 | `.seclai-output` | `AgentRunForm`'s result |
-| `.seclai-button` | Every button, with `.seclai-button-primary` on Run and Send |
+| `.seclai-button` | A styled button, with `.seclai-button-primary` on the main action, such as Run or Send |
 | `.seclai-notice` | A status note, such as "Stopped." |
 | `.seclai-error` | An error message |
 | `.seclai-run-progress` | The root of `RunProgress` |

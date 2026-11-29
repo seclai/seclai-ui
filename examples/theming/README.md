@@ -1,6 +1,6 @@
 # Theming
 
-Switches between three themes, set on `<html>` with `data-theme`, in `src/themes.css`:
+Switches between three themes, set on `<html>` with `data-theme`, in `src/themes.css`. Add `?theme=dark` or `?theme=brand` to the URL to open the page in one:
 
 - **light**: the stylesheet's defaults.
 - **dark**: `color-scheme: dark`, which switches the defaults to their dark versions.

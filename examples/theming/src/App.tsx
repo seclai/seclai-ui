@@ -27,8 +27,16 @@ const progress = {
   startedAt: Date.now(),
 };
 
+/** The theme from `?theme=`, so a link can open the page in it. */
+function initialTheme(): Theme {
+  const param = new URLSearchParams(location.search).get("theme");
+  const theme = themes.find((name) => name === param) ?? "light";
+  document.documentElement.dataset.theme = theme;
+  return theme;
+}
+
 export function App() {
-  const [theme, setTheme] = useState<Theme>("light");
+  const [theme, setTheme] = useState(initialTheme);
 
   function choose(next: Theme) {
     document.documentElement.dataset.theme = next;

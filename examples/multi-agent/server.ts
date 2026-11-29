@@ -6,6 +6,7 @@ const agents = [
   { id: process.env.SECLAI_AGENT_ID_FORM!, mode: "form" },
   { id: process.env.SECLAI_AGENT_ID_CHAT!, mode: "chat" },
 ] as const;
+if (agents.some((agent) => !agent.id)) throw new Error("Set SECLAI_AGENT_ID_FORM and SECLAI_AGENT_ID_CHAT.");
 
 // One instance per agent, so each keeps its own attachment-references cache.
 const byAgent = new Map<string, SeclaiHandlers>();

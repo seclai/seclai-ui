@@ -8,13 +8,13 @@ const root = join(import.meta.dirname, "..");
 const readme = readFileSync(join(root, "README.md"), "utf8");
 const styles = readFileSync(join(root, "src", "styles.css"), "utf8");
 
-/** Every source file's text: the stylesheet and the components that set the classes. */
+/** The text of the components' source, comments included. */
 function sources(dir: string): string {
   return readdirSync(dir, { withFileTypes: true })
     .map((entry) => {
       const path = join(dir, entry.name);
       if (entry.isDirectory()) return sources(path);
-      return /\.(tsx?|css)$/.test(entry.name) ? readFileSync(path, "utf8") : "";
+      return /\.tsx?$/.test(entry.name) ? readFileSync(path, "utf8") : "";
     })
     .join("\n");
 }
@@ -36,10 +36,10 @@ describe("the README", () => {
     expect(variables.filter((name) => !table.includes(`| \`${name}\` |`))).toEqual([]);
   });
 
-  it("lists only public classes that the components still use", () => {
+  it("lists only public classes that the components' source still names", () => {
     const listed = [...new Set(section("### Classes").match(/\.seclai-[a-z-]+/g))];
     expect(listed.length).toBeGreaterThan(0);
-    const code = sources(join(root, "src"));
-    expect(listed.filter((cls) => !new RegExp(`\\b${cls.slice(1)}(?![a-z-])`).test(code))).toEqual([]);
+    const markup = sources(join(root, "src"));
+    expect(listed.filter((cls) => !new RegExp(`\\b${cls.slice(1)}(?![a-z-])`).test(markup))).toEqual([]);
   });
 });

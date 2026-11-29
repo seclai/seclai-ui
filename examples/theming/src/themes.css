@@ -18,6 +18,7 @@ body {
   --seclai-accent-hover: light-dark(#115e59, #99f6e4);
   --seclai-on-accent: light-dark(#ffffff, #042f2e);
   --seclai-radius: 2px;
+  /* The font applies in AgentRunForm, AgentChat and the image viewer. The page's Markdown and progress sections keep the page's font. */
   --seclai-font: Georgia, "Times New Roman", serif;
   --seclai-code-surface: light-dark(#f0fdfa, #042f2e);
 }

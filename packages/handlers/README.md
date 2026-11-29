@@ -18,6 +18,8 @@ Jest's default CommonJS mode doesn't transform packages in `node_modules`, so te
 
 ## Usage
 
+Runnable example: [`basic`](https://github.com/seclai/seclai-ui/tree/main/examples/basic).
+
 `createSeclaiHandlers` returns a function per endpoint, each taking a `Request` and returning a `Promise<Response>`, plus `handle`, which serves all of them from one catch-all route.
 
 ```ts
@@ -40,6 +42,21 @@ export const ALL: APIRoute = ({ request }) => seclai.handle(request);
 ```
 
 `handle` picks the handler from the last segment of the URL path and returns a 404 for anything else. To mount routes one by one instead, use `seclai.run`, `seclai.upload` and the rest directly.
+
+`@seclai/react` expects these routes under its base path, which defaults to `/api/seclai`:
+
+| Route | Handler | Request | Response |
+|---|---|---|---|
+| `GET /attachment-references` | `attachmentReferences` | | Which files the agent accepts |
+| `POST /upload` | `upload` | Multipart form with a `file` field | `{ id, status, filename, content_type, file_size }` |
+| `POST /run` | `run` | JSON `{ input?, uploadIds?, sessionId? }` | Server-sent event stream |
+| `GET /download` | `download` | `?runId=&attachmentId=&name=` | The file's bytes |
+
+`run` needs `input`, `uploadIds`, or both. `sessionId` reaches the agent as `metadata.session_id`, which is what chat agents key a conversation on.
+
+The API refuses a run whose metadata carries a custom key the agent's trigger doesn't declare, so an agent that gets `sessionId` must declare `session_id` among its trigger's metadata keys (in Seclai, or with the SDK's `setMetadataKeys`). Otherwise every run with a `sessionId` gets a 400.
+
+`download` forwards a single byte range from the browser's `Range` header, so audio and video can seek and Safari can play video: the API's `206 Partial Content`, `Content-Range` and `Accept-Ranges` come back as they are, and a range the API can't satisfy gets its 416 with the API's `Content-Range`. Several ranges, a unit other than `bytes`, a malformed range, or a `Range` sent with `If-Range` are ignored, and the whole file is served.
 
 ### Other frameworks and runtimes
 
@@ -69,6 +86,8 @@ The last three serve nothing but the handlers. In an app, send `/api/seclai/*` t
 
 ### Serving several agents
 
+Runnable example: [`multi-agent`](https://github.com/seclai/seclai-ui/tree/main/examples/multi-agent).
+
 One `createSeclaiHandlers` serves one agent. For a page that uses several, `@seclai/react`'s `agentId` prop sends requests to `/api/seclai/<agentId>/<action>`, and your route picks the handlers for that agent:
 
 ```ts
@@ -93,21 +112,6 @@ export async function handleSeclai(request: Request): Promise<Response> {
 ```
 
 `handle` reads only the last segment, so it can't tell agents apart by itself. Keeping one instance per agent lets each reuse its [attachment references](#attachment-references-on-the-server).
-
-`@seclai/react` expects these routes under its base path, which defaults to `/api/seclai`:
-
-| Route | Handler | Request | Response |
-|---|---|---|---|
-| `GET /attachment-references` | `attachmentReferences` | | Which files the agent accepts |
-| `POST /upload` | `upload` | Multipart form with a `file` field | `{ id, status, filename, content_type, file_size }` |
-| `POST /run` | `run` | JSON `{ input?, uploadIds?, sessionId? }` | Server-sent event stream |
-| `GET /download` | `download` | `?runId=&attachmentId=&name=` | The file's bytes |
-
-`run` needs `input`, `uploadIds`, or both. `sessionId` reaches the agent as `metadata.session_id`, which is what chat agents key a conversation on.
-
-The API refuses a run whose metadata carries a custom key the agent's trigger doesn't declare, so an agent that gets `sessionId` must declare `session_id` among its trigger's metadata keys (in Seclai, or with the SDK's `setMetadataKeys`). Otherwise every run with a `sessionId` gets a 400.
-
-`download` forwards a single byte range from the browser's `Range` header, so audio and video can seek and Safari can play video: the API's `206 Partial Content`, `Content-Range` and `Accept-Ranges` come back as they are, and a range the API can't satisfy gets its 416 with the API's `Content-Range`. Several ranges, a unit other than `bytes`, a malformed range, or a `Range` sent with `If-Range` are ignored, and the whole file is served.
 
 ### Attachment references on the server
 
@@ -178,6 +182,8 @@ The size checks and the content-type check refuse a file before it reaches the A
 - **`onUpload`** receives the `File`, the `{ id, status, filename, content_type, file_size }` the handler would return, the `Request`, whose body has already been read, and the app's [context](#access-control), the same value the access-control hooks get, and the [upload params](#upload-params). The context is resolved before the file is uploaded, so a `context` that refuses does so before the file reaches Seclai. Returning nothing keeps the default response. If it throws, the browser gets a 500 with a generic message. The file is already on Seclai by then.
 
 ### Upload params
+
+Runnable example: [`custom-ui`](https://github.com/seclai/seclai-ui/tree/main/examples/custom-ui).
 
 The browser can send a little app data with an upload, such as the session the file belongs to or its role, with `uploadFile`'s `params` option in `@seclai/react`. They arrive in the upload URL's query string, and `authorizeUpload` and `onUpload` get them parsed, as their last argument:
 
@@ -277,6 +283,8 @@ The context's type is inferred from the `context` option, or set as the type par
 - By default, when the browser disconnects, the upstream connection closes. **A run that was sent may keep going on Seclai** and keep using credits.
 
 ## Run callbacks
+
+Runnable example: [`saved-chat`](https://github.com/seclai/seclai-ui/tree/main/examples/saved-chat).
 
 `onEvent` and `onRunEnd` let the server see each run, for example to store a chat's history without trusting the browser to report it. Both get a `ctx` of `{ body, request, context }`:
 
