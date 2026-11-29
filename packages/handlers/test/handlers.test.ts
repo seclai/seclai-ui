@@ -1473,6 +1473,23 @@ describe("run callbacks", () => {
       expect(outcomes).toEqual([{ runId: null, status: "cancelled", reason: "stopped", output: "", attachments: [], error: null }]);
     });
 
+    it("reports an API refusal that arrives after the browser left as failed, not cancelled", async () => {
+      const browser = new AbortController();
+      leaveWhileConnecting(browser, statusError(401));
+      const outcomes: RunOutcome[] = [];
+      const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+
+      const res = await createSeclaiHandlers({ apiKey: "k", agentId: AGENT, onRunEnd: (o) => void outcomes.push(o), logger }).run(
+        runRequest({ input: "hi" }, { signal: browser.signal }),
+      );
+
+      expect(res.status).toBe(502);
+      expect(outcomes).toEqual([
+        { runId: null, status: "failed", output: "", attachments: [], error: expect.stringMatching(/credentials/) },
+      ]);
+      expect(logger.error).toHaveBeenCalledWith("run rejected", expect.objectContaining({ upstream_status: 401 }));
+    });
+
     it("cancels the run before it's sent when the browser left while authorizeRun ran", async () => {
       const browser = new AbortController();
       // As fetch does with an aborted signal: fails without sending anything.
@@ -1494,7 +1511,7 @@ describe("run callbacks", () => {
       }).run(runRequest({ input: "hi" }, { signal: browser.signal }));
 
       expect(client.runStreamingAgent.mock.calls[0]![2].signal.aborted).toBe(true);
-      expect(outcomes).toEqual([{ runId: null, status: "cancelled", reason: "stopped", output: "", attachments: [], error: null }]);
+      expect(outcomes).toEqual([{ runId: null, status: "cancelled", reason: "not-sent", output: "", attachments: [], error: null }]);
       // Nothing reached Seclai, so the log doesn't say the run continues there.
       const messages = logger.info.mock.calls.map((call) => call[0]);
       expect(messages).toContain("browser left before the run was sent");
@@ -3426,7 +3443,7 @@ describe("logger", () => {
 
     expect(summary()).toEqual([
       "info run starting",
-      "info browser disconnected; the run continues on Seclai",
+      "info browser left while the run was connecting",
     ]);
   });
 

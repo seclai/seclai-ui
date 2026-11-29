@@ -39,11 +39,15 @@ export interface RunOutcome {
   /**
    * Set when `status` is `cancelled`:
    *
-   * - `stopped`: the browser left, so the handler stopped reading.
+   * - `not-sent`: the browser left before the run was sent. Nothing reached
+   *   Seclai.
+   * - `stopped`: the browser left once the handler had started sending the
+   *   run, so it stopped reading. The run may have reached Seclai, and may still finish
+   *   there and be billed.
    * - `run-cancelled`: the run was cancelled on Seclai and is over. Its `done`
    *   has status `cancelled`, from API version `2026-11-08`.
    */
-  reason?: "stopped" | "run-cancelled";
+  reason?: "not-sent" | "stopped" | "run-cancelled";
   /** The run's output when it completed, otherwise the text streamed so far. */
   output: string;
   /** Files from `done`. Empty unless the run sent `done`. */
@@ -107,21 +111,22 @@ function reportCallbackError(log: RunLog | undefined, err: unknown) {
 /**
  * Tell `onRunEnd` about a run that ended before it streamed: the API refused
  * it, or couldn't be reached. `error` is the message the browser gets.
- * `cancelled` means the browser left while the stream was connecting, which
- * aborted it. A throw from `onRunEnd` is reported as other callback errors
+ * `cancelled` means the browser left before the stream opened, which aborted
+ * it: before the run was sent (`not-sent`) or while it was connecting
+ * (`stopped`). A throw from `onRunEnd` is reported as other callback errors
  * are, and never rejects, so the browser still gets the original error.
  */
 export async function reportRefusedRun<Ctx>(
   callbacks: { onRunEnd?: RunEndCallback<Ctx>; log?: RunLog },
   ctx: RunCallbackContext<Ctx>,
-  how: { cancelled: true } | { error: string },
+  how: { cancelled: "not-sent" | "stopped" } | { error: string },
 ): Promise<void> {
   const { onRunEnd, log } = callbacks;
   if (!onRunEnd) return;
   const outcome: RunOutcome =
     "error" in how
       ? { runId: null, status: "failed", output: "", attachments: [], error: how.error }
-      : { runId: null, status: "cancelled", reason: "stopped", output: "", attachments: [], error: null };
+      : { runId: null, status: "cancelled", reason: how.cancelled, output: "", attachments: [], error: null };
   try {
     await onRunEnd(outcome, ctx);
   } catch (err) {

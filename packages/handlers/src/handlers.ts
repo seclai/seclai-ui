@@ -210,14 +210,15 @@ export interface SeclaiHandlersOptions<Ctx = undefined> {
    * it streams, or it fails before its first event (the API can't be reached,
    * or `runTimeoutMs` runs out), and awaited before the error response is
    * returned. The status is `cancelled` instead if the browser left while the
-   * stream was connecting. A throw there is only logged. Not called when
+   * stream was connecting and the API hadn't refused the run, unless
+   * `keepReadingAfterDisconnect` is on. A throw there is only logged. Not called when
    * `authorizeRun`, `context` or the body check refuses the run.
    */
   onRunEnd?: RunEndCallback<Ctx>;
   /**
    * What happens to a run when the browser disconnects: closes the tab, moves
-   * to another page, or aborts the request. A run that was already sent carries
-   * on at Seclai and uses credits.
+   * to another page, or aborts the request. A run that was already sent may
+   * carry on at Seclai and use credits.
    *
    * - `false` (default): the handler stops reading it. `onRunEnd` reports
    *   `cancelled` with what had streamed so far.
@@ -851,19 +852,21 @@ export function createSeclaiHandlers<Ctx>(
           // The browser left before or while the stream was connecting, which
           // aborted it. Checked on the upstream, not the request: with
           // `keepReadingAfterDisconnect` it isn't aborted, so whatever the API
-          // answered is the real outcome.
-          const browserLeft = upstream.signal.aborted;
+          // answered is the real outcome. An answer the API did give, such as
+          // a 401, is that outcome either way.
+          const browserLeft = upstream.signal.aborted && !(err instanceof SeclaiAPIStatusError);
           // Awaited, so whatever it stores is in place when the browser sees
           // the error. It never throws.
           await reportRefusedRun(
             { onRunEnd, log },
             { body, request: req, context: runContext as Ctx },
-            browserLeft ? { cancelled: true } : { error: error.error },
+            browserLeft ? { cancelled: sent ? "stopped" : "not-sent" } : { error: error.error },
           );
-          if (browserLeft && !sent) {
-            logger?.info("browser left before the run was sent", { session_id: body.sessionId });
-          } else if (browserLeft) log?.disconnected();
-          else log?.rejected(err, error.status);
+          if (browserLeft) {
+            // Before the stream opened, the run may never have reached Seclai.
+            const line = sent ? "browser left while the run was connecting" : "browser left before the run was sent";
+            logger?.info(line, { session_id: body.sessionId });
+          } else log?.rejected(err, error.status);
           return json(error, error.status);
         }
       },
