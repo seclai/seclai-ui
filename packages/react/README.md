@@ -102,6 +102,7 @@ Each `AgentChatTurn` is one exchange, a message and its reply, as plain JSON:
   attachments?: { id, name, mime, bytes }[];
   runId?: string | null;
   status: "completed" | "failed" | "cancelled";
+  reason?: "stopped" | "run-cancelled"; // why a cancelled run ended
   error?: string | null;
 }
 ```
@@ -132,7 +133,7 @@ const { status, text, steps, attachments, error, startedAt, start, cancel, reset
 await start({ input: "Hello", uploadIds: ["..."], sessionId: "..." });
 ```
 
-- `status` is `idle`, `running`, `completed`, `failed` or `cancelled`.
+- `status` is `idle`, `running`, `completed`, `failed` or `cancelled`. A `cancelled` run has a `reason`: `stopped` when this page stopped reading it, and the run may still finish on Seclai; `run-cancelled` when it was cancelled on Seclai and is over. The form and chat show "Stopped." or "The run was cancelled." accordingly.
 - `text` holds streamed tokens while running, then the run's final output.
 - `attachments` have a `url` that goes through your download handler.
 - `startedAt` is when `start` began, from `Date.now()`. It's kept after the run ends and is `null` before the first run and after `reset`.
@@ -285,7 +286,7 @@ The stylesheet adds these variables for media: `--seclai-media-aspect-ratio` (a 
 
 ### Audio, video and PDFs
 
-- **Seeking needs `Range`.** The previews stream through the `download` handler, which forwards HTTP `Range` requests, so audio and video can skip ahead and Safari, which wants `206 Partial Content` for video, can play it. If you serve files through a route of your own instead, it must forward `Range` and pass on `206`, `Content-Range` and `Accept-Ranges`, or media plays only from the start and Safari may refuse video. The download link works either way.
+- **Seeking needs `Range`.** The previews stream through the `download` handler, which forwards HTTP `Range` requests from `@seclai/handlers` 0.0.22, so audio and video can skip ahead and Safari, which wants `206 Partial Content` for video, can play it. If you serve files through a route of your own instead, it must forward `Range` and pass on `206`, `Content-Range` and `Accept-Ranges`, or media plays only from the start and Safari may refuse video. The download link works either way.
 - **Your Content Security Policy** must let the page load media and objects from the handler's URL: if you set `media-src` or `object-src` (or `default-src`), they need `'self'`, or wherever you mount the handler. `object-src 'none'`, a common recommendation, stops PDFs from showing, as do `frame-ancestors 'none'` and `X-Frame-Options: DENY` on the handler's responses (`SAMEORIGIN` is fine). The handler's own `sandbox` policy on the files it serves doesn't stop `<audio>` and `<video>` from playing them: a response's policy only applies when it's opened as a page.
 
 ### Saving files

@@ -12,6 +12,14 @@ import type {
 
 export interface AgentRunState {
   status: AgentRunStatus;
+  /**
+   * Set when `status` is `cancelled`:
+   *
+   * - `stopped`: this page stopped reading the run (`cancel`, `reset`, a new
+   *   `start`, or unmounting). The run may still finish on Seclai.
+   * - `run-cancelled`: the run was cancelled on Seclai and is over.
+   */
+  reason?: "stopped" | "run-cancelled";
   /** Streamed tokens while running; the run's final `output` once it completes. */
   text: string;
   /** Latest progress per step, in the order the steps started. */
@@ -141,7 +149,7 @@ function applyEvent(
       // From API version 2026-11-08, a run cancelled on Seclai ends with
       // `cancelled`. Its `output` isn't the result either.
       if (run.status === "cancelled") {
-        return { ...state, status: "cancelled", runId: runId ?? null, attachments };
+        return { ...state, status: "cancelled", reason: "run-cancelled", runId: runId ?? null, attachments };
       }
       if (run.status === "failed") {
         return {
@@ -241,7 +249,7 @@ export function useAgentRun(options: UseAgentRunOptions = {}): UseAgentRunResult
         }
 
         if (controller.signal.aborted) {
-          if (current.status === "running") update({ ...current, status: "cancelled" });
+          if (current.status === "running") update({ ...current, status: "cancelled", reason: "stopped" });
         } else if (current.status === "running") {
           update({
             ...current,
@@ -251,7 +259,7 @@ export function useAgentRun(options: UseAgentRunOptions = {}): UseAgentRunResult
         }
       } catch (err) {
         if (controller.signal.aborted) {
-          update({ ...current, status: "cancelled" });
+          update({ ...current, status: "cancelled", reason: "stopped" });
         } else {
           update({
             ...current,

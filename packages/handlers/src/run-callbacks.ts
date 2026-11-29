@@ -35,12 +35,16 @@ export interface RunOutcomeAttachment {
 export interface RunOutcome {
   /** From `init` or `done`. `null` if the stream ended before either. */
   runId: string | null;
-  /**
-   * `cancelled` means the browser went away before the run ended, and the run
-   * itself may still finish on Seclai; or, from API version `2026-11-08`, that
-   * the run was cancelled on Seclai (its `done` has status `cancelled`).
-   */
   status: RunOutcomeStatus;
+  /**
+   * Set when `status` is `cancelled`:
+   *
+   * - `stopped`: the browser left, so the handler stopped reading. The run may
+   *   still finish on Seclai, even when `runId` is `null`.
+   * - `run-cancelled`: the run was cancelled on Seclai and is over. Its `done`
+   *   has status `cancelled`, from API version `2026-11-08`.
+   */
+  reason?: "stopped" | "run-cancelled";
   /** The run's output when it completed, otherwise the text streamed so far. */
   output: string;
   /** Files from `done`. Empty unless the run sent `done`. */
@@ -118,7 +122,7 @@ export async function reportRefusedRun<Ctx>(
   const outcome: RunOutcome =
     "error" in how
       ? { runId: null, status: "failed", output: "", attachments: [], error: how.error }
-      : { runId: null, status: "cancelled", output: "", attachments: [], error: null };
+      : { runId: null, status: "cancelled", reason: "stopped", output: "", attachments: [], error: null };
   try {
     await onRunEnd(outcome, ctx);
   } catch (err) {
@@ -168,7 +172,7 @@ export function createRunObserver<Ctx>(
   };
 
   const failed = (error: string) => outcome({ status: "failed", output: text, error });
-  const cancelled = () => outcome({ status: "cancelled", output: text, error: null });
+  const cancelled = () => outcome({ status: "cancelled", reason: "stopped", output: text, error: null });
 
   /**
    * Note what an event says about the run. Runs before the user's `onEvent` is
@@ -199,7 +203,7 @@ export function createRunObserver<Ctx>(
         // From API version 2026-11-08, a run cancelled on Seclai ends with
         // `cancelled` (it was `failed` before).
         if (run.status === "cancelled") {
-          terminal = outcome({ status: "cancelled", output: text, attachments, error: null });
+          terminal = outcome({ status: "cancelled", reason: "run-cancelled", output: text, attachments, error: null });
           return;
         }
         terminal =

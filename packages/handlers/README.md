@@ -260,6 +260,7 @@ const seclai = createSeclaiHandlers({
 |---|---|
 | `runId` | From `init` or `done`. `null` if the stream ended before either |
 | `status` | `completed`, `failed` or `cancelled` |
+| `reason` | Set when `status` is `cancelled`: `stopped` when the browser left, and the run may still finish on Seclai, even when `runId` is `null`; `run-cancelled` when the run was cancelled on Seclai and is over |
 | `output` | The run's output when it completed. Otherwise the text streamed in `stream_token` events so far |
 | `attachments` | Files from `done`, as `{ id, name, mime }`. Fetch them with `download` |
 | `error` | Why the run failed, or `null` |
@@ -273,7 +274,7 @@ const seclai = createSeclaiHandlers({
 | Is cancelled by the browser | `cancelled`, unless `keepReadingAfterDisconnect` is on | `null` |
 | Is refused by the API before it streams, for example for no credits or a file the agent doesn't accept, or fails before its first event because the API can't be reached or `runTimeoutMs` runs out | `failed` | The `error` the browser gets in the error response |
 
-`cancelled` means the browser left, or that the run was cancelled on Seclai. If the upstream connection fails or ends after the browser has left, that is reported as `cancelled` too, but an `error` or `timeout` event from the API is still `failed`. If the browser leaves while a callback is handling `done`, `error` or `timeout`, that event's outcome is reported.
+`cancelled` means the browser left (`reason: "stopped"`), or that the run was cancelled on Seclai (`reason: "run-cancelled"`). If the upstream connection fails or ends after the browser has left, that is reported as `cancelled` too, but an `error` or `timeout` event from the API is still `failed`. If the browser leaves while a callback is handling `done`, `error` or `timeout`, that event's outcome is reported.
 
 When the API refuses a run up front, or the run fails before its first event, `onRunEnd` is awaited before the handler returns the error response, so what it stores is in place by the time the browser sees the error. The outcome has `runId: null`, empty `output` and no `attachments`, and `onEvent` isn't called. After a timeout, the run may still have started and may still finish on Seclai, so the error says so: `Timed out waiting for the Seclai API. The run may still finish on Seclai.` If the browser left while the stream was connecting, the outcome is `cancelled` instead, with `error: null`, unless `keepReadingAfterDisconnect` is on. That includes a browser that left while `authorizeRun` or `context` ran: the run is then cancelled before it's sent to Seclai. If `onRunEnd` throws or rejects here, the error is logged like any other callback error (see below), and the browser still gets the original error response. A refusal from `authorizeRun`, `context` or the body check is your app's own decision, before the run is sent to the API, and doesn't call `onRunEnd`.
 
@@ -346,7 +347,7 @@ run done { run_id: '3f2b8c1e-…', session_id: 'chat-42', status: 'completed', a
 
 | Level | Lines |
 |---|---|
-| `info` | `run starting`, `stream open` (`ms` to the first event), `run started` (the `run_id` from `init`), `step` for each `step_progress` (once while the same step and message repeat), `first token`, `streaming` (every 5 seconds while tokens arrive), `run done`, `browser disconnected; the run continues on Seclai` (or, with `keepReadingAfterDisconnect`, `browser left; reading the rest of the run in the background`, and the run's end when it comes), `upload received`, `uploaded`, `download served`, and `run refused`, `upload refused` or `download refused` (with the `status`) when an [access-control hook](#access-control), `maxBytes` or `checkContentType` turns a request away |
+| `info` | `run starting`, `stream open` (`ms` to the first event), `run started` (the `run_id` from `init`), `step` for each `step_progress` (once while the same step and message repeat), `first token`, `streaming` (every 5 seconds while tokens arrive), `run done`, `browser disconnected; the run continues on Seclai` (or, with `keepReadingAfterDisconnect`, `browser left; reading the rest of the run in the background`, and the run's end when it comes), `upload received`, `uploaded`, `download served`, `download cancelled` (the browser left before the file started arriving), and `run refused`, `upload refused` or `download refused` (with the `status`) when an [access-control hook](#access-control), `maxBytes` or `checkContentType` turns a request away |
 | `warn` | `run failed` (a `done` with status `failed`), `stream ended without a result`, and a warning when a completed run streamed no tokens |
 | `error` | `run rejected` (the API refused the run up front, with `status`, `upstream_status` and the API's `error`), `stream error` (with the real `cause` when the connection failed), `run timed out`, `run failed: a callback threw`, `upload failed`, `download failed`, callback errors from `onEvent` and `onRunEnd`, and errors from the access-control hooks, `context` and `onUpload` |
 | `debug` | Every event, each token (its length, not its text) and each keepalive |

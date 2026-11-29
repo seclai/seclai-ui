@@ -110,6 +110,8 @@ export interface AgentChatTurn {
   attachments?: AgentChatAttachment[];
   runId?: string | null;
   status: "completed" | "failed" | "cancelled";
+  /** Why a `cancelled` run ended. See `AgentRunState.reason`. */
+  reason?: "stopped" | "run-cancelled";
   error?: string | null;
 }
 
@@ -241,7 +243,9 @@ function AssistantTurn({ turn, endpoints }: { turn: AgentChatTurn; endpoints: Ag
           {turn.error}
         </p>
       )}
-      {turn.status === "cancelled" && <p className="seclai-notice">Stopped.</p>}
+      {turn.status === "cancelled" && (
+        <p className="seclai-notice">{turn.reason === "run-cancelled" ? "The run was cancelled." : "Stopped."}</p>
+      )}
     </li>
   );
 }
@@ -509,6 +513,7 @@ export function AgentChat({
       runId: result.runId,
       // `start` always settles, so the run is over.
       status: result.status as AgentChatTurn["status"],
+      ...(result.reason ? { reason: result.reason } : {}),
       error: result.error,
     };
     // Unless the chat has moved on to another conversation since.

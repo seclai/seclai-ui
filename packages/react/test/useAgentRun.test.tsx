@@ -165,6 +165,7 @@ describe("useAgentRun", () => {
     await act(() => result.current.start({ input: "hi" }));
 
     expect(result.current.status).toBe("cancelled");
+    expect(result.current.reason).toBe("run-cancelled");
     expect(result.current.runId).toBe(RUN);
     expect(result.current.error).toBeNull();
     expect(result.current.text).toBe("so far");
@@ -235,6 +236,7 @@ describe("useAgentRun", () => {
     });
 
     expect(result.current.status).toBe("cancelled");
+    expect(result.current.reason).toBe("stopped");
     expect(result.current.text).toBe("partial");
     expect(result.current.error).toBeNull();
   });

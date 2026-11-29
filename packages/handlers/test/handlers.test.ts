@@ -960,7 +960,7 @@ describe("run callbacks", () => {
     );
     expect(eventNames(await res.text())).toEqual(["init", "stream_token", "done"]);
     expect(outcomes).toEqual([
-      { runId: RUN, status: "cancelled", output: "so far", attachments: [], error: null },
+      { runId: RUN, status: "cancelled", reason: "run-cancelled", output: "so far", attachments: [], error: null },
     ]);
   });
 
@@ -1040,7 +1040,7 @@ describe("run callbacks", () => {
 
     expect(signal.aborted).toBe(true);
     expect(outcomes).toEqual([
-      { runId: RUN, status: "cancelled", output: "partial", attachments: [], error: null },
+      { runId: RUN, status: "cancelled", reason: "stopped", output: "partial", attachments: [], error: null },
     ]);
   });
 
@@ -1060,7 +1060,7 @@ describe("run callbacks", () => {
     await reader.cancel();
 
     expect(outcomes).toEqual([
-      { runId: RUN, status: "cancelled", output: "partial", attachments: [], error: null },
+      { runId: RUN, status: "cancelled", reason: "stopped", output: "partial", attachments: [], error: null },
     ]);
   });
 
@@ -1100,7 +1100,7 @@ describe("run callbacks", () => {
     await cancel;
     expect(order).toEqual(["onEvent par", "cancel resolved"]);
     expect(outcomes).toEqual([
-      { runId: RUN, status: "cancelled", output: "par", attachments: [], error: null },
+      { runId: RUN, status: "cancelled", reason: "stopped", output: "par", attachments: [], error: null },
     ]);
   });
 
@@ -1126,7 +1126,7 @@ describe("run callbacks", () => {
 
     // onRunEnd ran after onEvent had resolved.
     expect(outcomes).toEqual([
-      [{ runId: RUN, status: "cancelled", output: "", attachments: [], error: null }, true],
+      [{ runId: RUN, status: "cancelled", reason: "stopped", output: "", attachments: [], error: null }, true],
     ]);
   });
 
@@ -1150,7 +1150,7 @@ describe("run callbacks", () => {
     expect(abort).toHaveBeenCalled();
     expect(onEvent).not.toHaveBeenCalled();
     expect(outcomes).toEqual([
-      { runId: RUN, status: "cancelled", output: "", attachments: [], error: null },
+      { runId: RUN, status: "cancelled", reason: "stopped", output: "", attachments: [], error: null },
     ]);
   });
 
@@ -1203,7 +1203,7 @@ describe("run callbacks", () => {
     const { rest, outcomes } = await abortMidway(untilAborted());
     expect(rest).toBe("");
     expect(outcomes).toEqual([
-      { runId: RUN, status: "cancelled", output: "", attachments: [], error: null },
+      { runId: RUN, status: "cancelled", reason: "stopped", output: "", attachments: [], error: null },
     ]);
   });
 
@@ -1470,7 +1470,7 @@ describe("run callbacks", () => {
 
       expect(client.runStreamingAgent.mock.calls[0]![2].signal.aborted).toBe(true);
       expect(res.status).toBe(502);
-      expect(outcomes).toEqual([{ runId: null, status: "cancelled", output: "", attachments: [], error: null }]);
+      expect(outcomes).toEqual([{ runId: null, status: "cancelled", reason: "stopped", output: "", attachments: [], error: null }]);
     });
 
     it("cancels the run before it's sent when the browser left while authorizeRun ran", async () => {
@@ -1492,7 +1492,7 @@ describe("run callbacks", () => {
       }).run(runRequest({ input: "hi" }, { signal: browser.signal }));
 
       expect(client.runStreamingAgent.mock.calls[0]![2].signal.aborted).toBe(true);
-      expect(outcomes).toEqual([{ runId: null, status: "cancelled", output: "", attachments: [], error: null }]);
+      expect(outcomes).toEqual([{ runId: null, status: "cancelled", reason: "stopped", output: "", attachments: [], error: null }]);
     });
 
     it("with keepReadingAfterDisconnect, reports the refusal as failed even if the browser left", async () => {
@@ -1918,6 +1918,26 @@ describe("download", () => {
       expect(logger.info).toHaveBeenCalledWith(
         "download served",
         expect.objectContaining({ range: "bytes=0-99" }),
+      );
+    });
+
+    it("logs a download the browser abandoned as cancelled, not as an error", async () => {
+      const controller = new AbortController();
+      client.downloadAgentRunAttachment.mockImplementation(async () => {
+        controller.abort();
+        throw new DOMException("This operation was aborted", "AbortError");
+      });
+      const logger = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+      await createSeclaiHandlers({ apiKey: "k", agentId: AGENT, logger }).download(
+        new Request(downloadUrl({ runId: RUN, attachmentId: "abc" }), {
+          headers: { range: "bytes=0-" },
+          signal: controller.signal,
+        }),
+      );
+      expect(logger.error).not.toHaveBeenCalled();
+      expect(logger.info).toHaveBeenCalledWith(
+        "download cancelled",
+        expect.objectContaining({ run_id: RUN, range: "bytes=0-" }),
       );
     });
   });

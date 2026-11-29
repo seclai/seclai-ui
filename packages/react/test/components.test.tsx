@@ -807,6 +807,19 @@ describe("AgentChat saved sessions", () => {
     expect(container.querySelectorAll(".seclai-turn")).toHaveLength(6);
   });
 
+  it("says a turn cancelled on Seclai was cancelled, not stopped", () => {
+    stubApi({});
+    render(
+      <AgentChat
+        initialTurns={[
+          { input: "go", output: "So far", runId: "run-9", status: "cancelled", reason: "run-cancelled" },
+        ]}
+      />,
+    );
+    expect(screen.getByText("The run was cancelled.")).toBeTruthy();
+    expect(screen.queryByText("Stopped.")).toBeNull();
+  });
+
   it("rebuilds attachment URLs against the current basePath and agentId", () => {
     stubApi({});
     render(<AgentChat basePath="/x" agentId="a1" initialTurns={saved} />);
@@ -873,6 +886,7 @@ describe("AgentChat saved sessions", () => {
         attachments: [],
         runId: "run-3",
         status: "cancelled",
+        reason: "stopped",
         error: null,
       },
     ]);

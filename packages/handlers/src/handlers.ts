@@ -945,6 +945,12 @@ export function createSeclaiHandlers<Ctx>(
           return new Response(upstream.body, { status: upstream.status, headers });
         } catch (err) {
           const res = toErrorResponse(err);
+          // The browser left, for example a media element seeking: nobody gets
+          // this response, so it isn't an error.
+          if (req.signal?.aborted) {
+            logger?.info("download cancelled", { run_id: runId, attachment_id: attachmentId, ...rangeField });
+            return res;
+          }
           // A range past the end: `content-range` carries the file's size, so
           // the browser can ask again.
           if (err instanceof SeclaiAPIStatusError && err.statusCode === 416) {
