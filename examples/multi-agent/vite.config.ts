@@ -23,7 +23,8 @@ function api(): Plugin {
 }
 
 export default defineConfig(({ mode }) => {
-  // Puts SECLAI_* from .env on process.env for server.ts. They never reach the browser.
-  Object.assign(process.env, loadEnv(mode, process.cwd(), "SECLAI_"));
+  // Puts SECLAI_* on process.env for server.ts, from ../.env (shared by the examples,
+  // for the API key), then from this example's .env. They never reach the browser.
+  Object.assign(process.env, loadEnv(mode, "..", "SECLAI_"), loadEnv(mode, ".", "SECLAI_"));
   return { plugins: [react(), api()] };
 });

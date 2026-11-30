@@ -9,4 +9,4 @@ After the user presses Stop, the chat shows the reply cut short, but the server 
 
 The saved turns don't include the files a user sent: `onRunEnd` gets their upload ids, not their names.
 
-Needs `SECLAI_API_KEY` and `SECLAI_AGENT_ID` in `.env`. The agent keys its conversation on `{{metadata.session_id}}`, and its trigger declares `session_id` among its metadata keys. See [Run one](../README.md#run-one).
+**Agent:** the chat agent from [Set up](../README.md#set-up), as `SECLAI_AGENT_ID` in its `.env`. Your own agent needs `session_id` among its trigger's metadata keys, and remembers the chat only if its memory is keyed on `{{metadata.session_id}}`.

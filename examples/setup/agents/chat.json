@@ -1,0 +1,68 @@
+{
+  "export_version": "6",
+  "agent": {
+    "name": "Seclai examples: chat",
+    "description": "A chat that remembers the conversation by session_id, and streams its replies. Used by the seclai-ui examples multi-agent, saved-chat and theming.",
+    "definition": {
+      "name": "Seclai examples: chat",
+      "description": "A chat that remembers the conversation by session_id.",
+      "child_steps": [
+        {
+          "step_type": "add_chat_turn",
+          "id": "record_message",
+          "name": "Record the message",
+          "memory_bank_id": "00000000-0000-4000-8000-00000000000b",
+          "key": "{{metadata.session_id}}",
+          "speaker": "user",
+          "content": "{{agent.input}}",
+          "attachments": [
+            "{{agent.attachments.images}}"
+          ],
+          "child_steps": [
+            {
+              "step_type": "prompt_call",
+              "id": "reply",
+              "name": "Reply",
+              "model": "anthropic_claude_haiku_4_5",
+              "simple_format": true,
+              "input_is_messages": true,
+              "system_template": "You are a helpful assistant in an ongoing conversation. Reply in a few sentences of Markdown. Images in the conversation are labelled with their file names; describe them briefly when asked.",
+              "run_result": {
+                "stream": true
+              },
+              "child_steps": [
+                {
+                  "step_type": "add_chat_turn",
+                  "id": "record_reply",
+                  "name": "Record the reply",
+                  "memory_bank_id": "00000000-0000-4000-8000-00000000000b",
+                  "key": "{{metadata.session_id}}",
+                  "speaker": "assistant",
+                  "content": "{{step.reply.output}}"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "report_success": "on_result"
+    }
+  },
+  "trigger": {
+    "trigger_type": "dynamic_input",
+    "allow_empty_input": true,
+    "accepted_attachments": [
+      {
+        "name": "images",
+        "label": "Images",
+        "content_types": [
+          "image/png",
+          "image/jpeg",
+          "image/webp"
+        ],
+        "min": 0,
+        "max": 3
+      }
+    ]
+  }
+}

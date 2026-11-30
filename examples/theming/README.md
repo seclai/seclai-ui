@@ -8,4 +8,4 @@ Switches between three themes, set on `<html>` with `data-theme`, in `src/themes
 
 The page shows sample Markdown, a `RunProgress` given a plain object, and a live `AgentChat`. The variables and classes are listed in [Styling](../../packages/react/README.md#styling).
 
-Needs `SECLAI_API_KEY` and `SECLAI_AGENT_ID` in `.env` for the chat. See [Run one](../README.md#run-one).
+**Agent:** the chat agent from [Set up](../README.md#set-up), as `SECLAI_AGENT_ID` in its `.env`, for the live chat.
