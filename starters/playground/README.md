@@ -28,8 +28,6 @@ With no API key, every tab runs on sample replies from `src/lib/demo.ts` and not
 | Image out | `SECLAI_AGENT_ID_IMAGE` | Any agent whose run output includes an image attachment |
 | Multi-turn chat | `SECLAI_AGENT_ID_CHAT` | Keys its conversation on `{{metadata.session_id}}` |
 
-Markdown renders as plain text, because `MarkdownContent` is still a placeholder. Images show as cards that open full size, but other files are download links until `MediaPreview` gets audio, video and PDF previews.
-
 ## Astro version
 
 Astro is pinned to 7.4.1, the newest release that runs on Node 22.22. Later 7.x releases need Node 22.23.4 or newer, so the pin can go once everyone is on that.

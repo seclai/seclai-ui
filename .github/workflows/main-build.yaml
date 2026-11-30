@@ -7,6 +7,7 @@ on:
     # Changes that don't touch a published package don't need a new release.
     paths-ignore:
       - "starters/**"
+      - "examples/**"
       - "README.md"
 
 concurrency:

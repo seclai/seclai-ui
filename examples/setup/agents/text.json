@@ -1,0 +1,45 @@
+{
+  "export_version": "6",
+  "agent": {
+    "name": "Seclai examples: text",
+    "description": "Streams a short Markdown answer, with LaTeX for formulas. Used by the seclai-ui examples basic, multi-agent and custom-ui.",
+    "definition": {
+      "name": "Seclai examples: text",
+      "description": "Streams a short Markdown answer.",
+      "child_steps": [
+        {
+          "step_type": "prompt_call",
+          "id": "answer",
+          "name": "Answer",
+          "model": "anthropic_claude_haiku_4_5",
+          "simple_format": true,
+          "prompt_template": "{{agent.input}}",
+          "system_template": "Answer the user's message in a few sentences of Markdown. When a formula helps, write it in LaTeX, inline as $...$ or as a block with $$...$$. If images are attached, describe what they show when it helps the answer.",
+          "run_result": {
+            "stream": true
+          }
+        }
+      ],
+      "report_success": "on_result"
+    }
+  },
+  "trigger": {
+    "trigger_type": "dynamic_input",
+    "allow_empty_input": true,
+    "accepted_attachments": [
+      {
+        "name": "files",
+        "label": "Files",
+        "content_types": [
+          "image/png",
+          "image/jpeg",
+          "image/webp",
+          "text/plain",
+          "text/markdown"
+        ],
+        "min": 0,
+        "max": 3
+      }
+    ]
+  }
+}

@@ -18,6 +18,8 @@ Jest's default CommonJS mode doesn't transform packages in `node_modules`, so te
 
 ## Usage
 
+Runnable example: [`basic`](https://github.com/seclai/seclai-ui/tree/main/examples/basic).
+
 `createSeclaiHandlers` returns a function per endpoint, each taking a `Request` and returning a `Promise<Response>`, plus `handle`, which serves all of them from one catch-all route.
 
 ```ts
@@ -55,6 +57,61 @@ export const ALL: APIRoute = ({ request }) => seclai.handle(request);
 The API refuses a run whose metadata carries a custom key the agent's trigger doesn't declare, so an agent that gets `sessionId` must declare `session_id` among its trigger's metadata keys (in Seclai, or with the SDK's `setMetadataKeys`). Otherwise every run with a `sessionId` gets a 400.
 
 `download` forwards a single byte range from the browser's `Range` header, so audio and video can seek and Safari can play video: the API's `206 Partial Content`, `Content-Range` and `Accept-Ranges` come back as they are, and a range the API can't satisfy gets its 416 with the API's `Content-Range`. Several ranges, a unit other than `bytes`, a malformed range, or a `Range` sent with `If-Range` are ignored, and the whole file is served.
+
+### Other frameworks and runtimes
+
+`handle` is a plain `(request: Request) => Promise<Response>`, so anything that speaks the Web `Request` and `Response` APIs can mount it:
+
+```ts
+// Hono
+app.all("/api/seclai/*", (c) => seclai.handle(c.req.raw));
+
+// React Router (framework mode): app/routes/api.seclai.$action.ts
+export const loader = ({ request }: Route.LoaderArgs) => seclai.handle(request);
+export const action = loader;
+
+// Cloudflare Workers: create the handlers inside `fetch`, where `env` is.
+export default {
+  fetch: (request: Request, env: Env) =>
+    createSeclaiHandlers({ apiKey: env.SECLAI_API_KEY, agentId: env.SECLAI_AGENT_ID }).handle(request),
+};
+
+// Bun, Deno, and Node through a fetch adapter such as srvx
+Bun.serve({ fetch: seclai.handle });
+Deno.serve(seclai.handle);
+serve({ fetch: seclai.handle }); // import { serve } from "srvx"
+```
+
+The last three serve nothing but the handlers. In an app, send `/api/seclai/*` to `seclai.handle` and everything else to the rest of your server.
+
+### Serving several agents
+
+Runnable example: [`multi-agent`](https://github.com/seclai/seclai-ui/tree/main/examples/multi-agent).
+
+One `createSeclaiHandlers` serves one agent. For a page that uses several, `@seclai/react`'s `agentId` prop sends requests to `/api/seclai/<agentId>/<action>`, and your route picks the handlers for that agent:
+
+```ts
+import { createSeclaiHandlers, deny, type SeclaiHandlers } from "@seclai/handlers";
+
+// The API key reaches every agent on the account, so serve only the ones you list.
+const agentIds = new Set([process.env.SECLAI_AGENT_ID_CHAT!, process.env.SECLAI_AGENT_ID_SUMMARY!]);
+const byAgent = new Map<string, SeclaiHandlers>();
+
+export async function handleSeclai(request: Request): Promise<Response> {
+  // /api/seclai/<agentId>/<action>
+  const agentId = new URL(request.url).pathname.replace(/\/+$/, "").split("/").at(-2) ?? "";
+  if (!agentIds.has(agentId)) return deny(404, "Not found.");
+
+  let seclai = byAgent.get(agentId);
+  if (!seclai) {
+    seclai = createSeclaiHandlers({ apiKey: process.env.SECLAI_API_KEY!, agentId });
+    byAgent.set(agentId, seclai);
+  }
+  return seclai.handle(request);
+}
+```
+
+`handle` reads only the last segment, so it can't tell agents apart by itself. Keeping one instance per agent lets each reuse its [attachment references](#attachment-references-on-the-server).
 
 ### Attachment references on the server
 
@@ -125,6 +182,8 @@ The size checks and the content-type check refuse a file before it reaches the A
 - **`onUpload`** receives the `File`, the `{ id, status, filename, content_type, file_size }` the handler would return, the `Request`, whose body has already been read, and the app's [context](#access-control), the same value the access-control hooks get, and the [upload params](#upload-params). The context is resolved before the file is uploaded, so a `context` that refuses does so before the file reaches Seclai. Returning nothing keeps the default response. If it throws, the browser gets a 500 with a generic message. The file is already on Seclai by then.
 
 ### Upload params
+
+Runnable example: [`custom-ui`](https://github.com/seclai/seclai-ui/tree/main/examples/custom-ui).
 
 The browser can send a little app data with an upload, such as the session the file belongs to or its role, with `uploadFile`'s `params` option in `@seclai/react`. They arrive in the upload URL's query string, and `authorizeUpload` and `onUpload` get them parsed, as their last argument:
 
@@ -224,6 +283,8 @@ The context's type is inferred from the `context` option, or set as the type par
 - By default, when the browser disconnects, the upstream connection closes. **A run that was sent may keep going on Seclai** and keep using credits.
 
 ## Run callbacks
+
+Runnable example: [`saved-chat`](https://github.com/seclai/seclai-ui/tree/main/examples/saved-chat).
 
 `onEvent` and `onRunEnd` let the server see each run, for example to store a chat's history without trusting the browser to report it. Both get a `ctx` of `{ body, request, context }`:
 
