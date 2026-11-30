@@ -19,11 +19,14 @@ export function App() {
   const [files, setFiles] = useState<File[]>([]);
   const [kind, setKind] = useState("document");
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
   const running = run.status === "running";
 
   async function send(event: FormEvent) {
     event.preventDefault();
+    if (uploading || running) return;
     setUploadError(null);
+    setUploading(true);
     let uploadIds: string[];
     try {
       // `params` reach the server's `authorizeUpload` and `onUpload`.
@@ -32,6 +35,8 @@ export function App() {
     } catch (error) {
       setUploadError(error instanceof Error ? error.message : "The upload failed.");
       return;
+    } finally {
+      setUploading(false);
     }
     // Resolves with the final state, and doesn't reject: failures are in `run.error`.
     await run.start({ input: input.trim() || undefined, uploadIds: uploadIds.length ? uploadIds : undefined });
@@ -51,7 +56,7 @@ export function App() {
           </select>
         </label>
         <div>
-          <button type="submit" disabled={running || (!input.trim() && files.length === 0)}>
+          <button type="submit" disabled={uploading || running || (!input.trim() && files.length === 0)}>
             Send
           </button>{" "}
           {running && (

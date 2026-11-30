@@ -59,7 +59,7 @@ Run `node examples/setup/setup.mjs` without `--create` at any time to check the 
 
 The text and chat agents are defined in [`setup/agents/`](setup/agents). Setup never overwrites an id already in an example's `.env`, so running it again reuses them.
 
-**Cost.** Each run is billed in credits, and its cost is in the Seclai dashboard. A thumbnails reply generates several images, so it costs far more than a text or chat reply. Its limits are in the agent's settings in Seclai.
+**Cost.** Runs use credits, and the Seclai dashboard shows each run's cost. The thumbnails agent generates images, and its definition in Seclai caps how many it makes in a run.
 
 **Your own agents.** Put their ids in the examples' `.env` files instead, and run setup without `--create` to check them. It checks each agent for what the examples using it need: `session_id` among its trigger's metadata keys for a page with a chat, and image uploads for `chat-files` and `custom-ui`. It also notes an agent whose replies don't stream. To stream, an agent's result step must have streaming on.
 

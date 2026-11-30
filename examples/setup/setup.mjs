@@ -7,7 +7,7 @@
 //
 // It reads the API key from your shell, or else examples/.env. It never overwrites a value an
 // example's .env already has, so running it again reuses the agents it made.
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseEnv } from "node:util";
@@ -50,13 +50,11 @@ export function readEnv(file) {
 }
 
 /**
- * Sets `key` in a .env file, starting it from `.env.example` beside it if it's missing. If
- * the key's last line has no value, it's filled in; otherwise nothing is written. A key with
- * no line is appended. Returns whether it wrote.
+ * Sets `key` in a .env file, creating the file if it's missing. If the key's last line has no
+ * value, it's filled in; otherwise nothing is written. A key with no line is appended. Returns
+ * whether it wrote.
  */
 export function setEnv(file, key, value) {
-  const example = join(dirname(file), ".env.example");
-  if (!existsSync(file) && existsSync(example)) copyFileSync(example, file);
   const text = existsSync(file) ? readFileSync(file, "utf8") : "";
   const lines = text.split("\n");
   // The last line for the key: where a key repeats, the last value wins.
@@ -147,16 +145,17 @@ export async function setup({ dir = join(here, ".."), create = false, log = cons
   // ── Create, and fill in the examples' .env files ─────────────────────────
   if (create && entries.some((e) => !e.id)) {
     log("\nCreating");
-    // An id an example already has for that kind of agent is reused for the others.
+    // An id an example already has fills the unset ids of its kind when its agent has the name
+    // setup gives that kind.
     const byKind = {};
     try {
       for (const e of entries) {
         if (!e.id || byKind[e.agent]) continue;
-        const exists = await client.getAgent(e.id).then(() => true, (error) => {
-          if (statusOf(error) === 404) return false;
+        const agent = await client.getAgent(e.id).catch((error) => {
+          if (statusOf(error) === 404) return null;
           throw error;
         });
-        if (exists) byKind[e.agent] = e.id;
+        if (agent?.name === AGENTS[e.agent].name) byKind[e.agent] = e.id;
       }
       for (const e of entries) {
         if (e.id) continue;
@@ -173,10 +172,11 @@ export async function setup({ dir = join(here, ".."), create = false, log = cons
   }
 
   // ── Check each agent the examples point at, for what those examples need ─
+  // Per agent: whether its checks ran without an error, and whether it passed the image and chat checks.
   const health = {};
   for (const id of new Set(entries.map((e) => e.id).filter(Boolean))) {
     const users = entries.filter((e) => e.id === id);
-    const before = problems;
+    const h = (health[id] = { ran: true, images: true, chat: true });
     try {
       const agent = await client.getAgent(id);
       log(`\n"${agent.name}" (${id}), for ${[...new Set(users.map((e) => e.example))].join(", ")}`);
@@ -189,6 +189,7 @@ export async function setup({ dir = join(here, ".."), create = false, log = cons
         if (accepts) ok("Accepts images");
         else {
           bad(`Its trigger doesn't accept images, which ${imagesFor.join(" and ")} ${imagesFor.length > 1 ? "upload" : "uploads"}.`);
+          h.images = false;
           problems++;
         }
       }
@@ -204,20 +205,25 @@ export async function setup({ dir = join(here, ".."), create = false, log = cons
           ok("Declared the session_id metadata key");
         } else {
           bad(`Doesn't declare the session_id metadata key, which the chat in ${chatFor.join(" and ")} sends. Run with --create to declare it.`);
+          h.chat = false;
           problems++;
         }
       }
 
-      const definition = JSON.stringify((await client.getAgentDefinition(id)).definition ?? {});
-      if (/"run_result":\{[^}]*"stream":true/.test(definition)) ok("Streams its reply");
+      let streams = false;
+      JSON.stringify((await client.getAgentDefinition(id)).definition ?? {}, (key, value) => {
+        if (key === "run_result" && value?.stream === true) streams = true;
+        return value;
+      });
+      if (streams) ok("Streams its reply");
       else note("Doesn't stream: its reply arrives all at once, when the run ends.");
     } catch (error) {
       log(`\nAgent ${id}, for ${[...new Set(users.map((e) => e.example))].join(", ")}`);
       bad(statusOf(error) === 404 ? `No agent with this id. Fix ${users.map((e) => `${e.key} in examples/${e.example}/.env`).join(" and ")}.` : errorText(error));
+      h.ran = false;
       problems++;
       if (statusOf(error) === 401 || statusOf(error) === 403) return problems;
     }
-    health[id] = problems === before;
   }
 
   // ── Examples ─────────────────────────────────────────────────────────────
@@ -232,7 +238,7 @@ export async function setup({ dir = join(here, ".."), create = false, log = cons
     } else if (unset.length) {
       bad(`${example}: ${unset.join(" and ")} not set in examples/${example}/.env. Run with --create to set it up.`);
       problems++;
-    } else if (mine.every((e) => health[e.id])) ok(`${example}: ready. Run it with: cd examples/${example} && pnpm dev`);
+    } else if (mine.every((e) => health[e.id].ran && (!e.images || health[e.id].images) && (!e.chat || health[e.id].chat))) ok(`${example}: ready. Run it with: cd examples/${example} && pnpm dev`);
     else bad(`${example}: an agent it uses has a problem, above`);
   }
 

@@ -38,7 +38,10 @@ export function App() {
   }, [user, refresh]);
 
   async function openChat(id: string) {
-    const turns: AgentChatTurn[] = await (await fetch(`/api/chats/${id}`)).json();
+    const response = await fetch(`/api/chats/${id}`);
+    // On an error, such as a chat lost when server.ts reloads and empties its store, refresh the list.
+    if (!response.ok) return refresh();
+    const turns: AgentChatTurn[] = await response.json();
     setOpen({ id, turns });
   }
 

@@ -113,11 +113,11 @@ describe("setEnv and readEnv", () => {
     expect(readEnv(file)).toEqual({ SECLAI_AGENT_ID: "mine" });
   });
 
-  it("starts a missing file from the .env.example beside it, and appends a key it lacks", () => {
+  it("creates a missing file with only the key, leaving out the .env.example beside it", () => {
     const dir = mkdtempSync(join(tmpdir(), "seclai-env-"));
     writeFileSync(join(dir, ".env.example"), "# comment\nSECLAI_AGENT_ID=");
     expect(setEnv(join(dir, ".env"), "OTHER", "x")).toBe(true);
-    expect(readFileSync(join(dir, ".env"), "utf8")).toBe("# comment\nSECLAI_AGENT_ID=\nOTHER=x\n");
+    expect(readFileSync(join(dir, ".env"), "utf8")).toBe("OTHER=x\n");
   });
 });
 
@@ -240,6 +240,8 @@ describe("setup", () => {
     expect(await setup({ dir, create: true, client: stubClient({ images: false }), log: (m: string) => lines.push(m) })).toBeGreaterThan(0);
     expect(lines.join("\n")).toMatch(/doesn't accept images, which (custom-ui|chat-files)/);
     expect(lines.join("\n")).toContain("saved-chat: ready");
+    // basic shares the text agent with custom-ui, but uploads nothing.
+    expect(lines.join("\n")).toContain("basic: ready");
   });
 
   it("reads agent ids from examples/.env too, as Vite does", async () => {
@@ -247,8 +249,30 @@ describe("setup", () => {
     const client = stubClient();
     const text = await client.createAgent({ name: "shared text" });
     writeFileSync(join(dir, ".env"), `SECLAI_AGENT_ID_FORM=${text.id}\n`);
+    expect(await setup({ dir, create: true, client, log: quiet })).toBe(0);
+    // An empty line in multi-agent/.env would override the shared id for Vite.
+    expect("SECLAI_AGENT_ID_FORM" in readEnv(join(dir, "multi-agent", ".env"))).toBe(false);
+  });
+
+  it("--create doesn't reuse an id for its kind when its agent has another name", async () => {
+    const dir = examplesDir();
+    const client = stubClient();
+    // basic pointed at a chat agent, as its README suggests for chat with memory.
+    const chat = await client.createAgent({ name: "Seclai examples: chat" });
+    writeFileSync(join(dir, "basic", ".env"), `SECLAI_AGENT_ID=${chat.id}\n`);
     await setup({ dir, create: true, client, log: quiet });
-    expect(existsSync(join(dir, "multi-agent", ".env")) ? readEnv(join(dir, "multi-agent", ".env")).SECLAI_AGENT_ID_FORM : "").toBe("");
+    expect(readEnv(join(dir, "custom-ui", ".env")).SECLAI_AGENT_ID).not.toBe(chat.id);
+  });
+
+  it("finds streaming on a run_result that holds an object before stream", async () => {
+    const dir = examplesDir();
+    const client = {
+      ...stubClient(),
+      getAgentDefinition: async () => ({ definition: { child_steps: [{ run_result: { attachments: [{ from: "x" }], stream: true } }] } }),
+    };
+    const lines: string[] = [];
+    await setup({ dir, create: true, client, log: (m: string) => lines.push(m) });
+    expect(lines.join("\n")).not.toContain("Doesn't stream");
   });
 
   it("reports an empty SECLAI_API_KEY line in an example's .env, which hides the shared key", async () => {
