@@ -4,4 +4,4 @@
 
 The tags stay in the browser: `AgentChat` uploads files without upload params. To send data with each upload to the server's hooks, upload with `uploadFile` yourself, as in [`custom-ui`](../custom-ui).
 
-**Agent:** the thumbnails agent from [Set up](../README.md#set-up), as `SECLAI_AGENT_ID` in its `.env`, or your own agent that accepts images and declares `session_id`: see [Your own agents](../README.md#what-setup-creates). It generates images: see [Cost](../README.md#what-setup-creates).
+**Agent:** the thumbnails agent from [Set up](../README.md#set-up), as `SECLAI_AGENT_ID` in its `.env`, or your own agent that accepts images and declares `session_id`: see [Your own agents](../README.md#what-setup-creates).
